@@ -11,7 +11,9 @@ import { loadRoom } from '../src/services/roomsApi'
 import { socketClient } from '../src/services/socketClient'
 import { store } from '../src/store'
 import { sessionStarted, sessionCleared, connectionStatusChanged } from '../src/store/slices/authSlice'
-import { fetchHistoryPage } from '../src/store/slices/messagesSlice'
+import { fetchHistoryPage, outgoingQueued, reconcileOutgoing } from '../src/store/slices/messagesSlice'
+import { matchesOutgoing } from '../src/utils/matchesOutgoing'
+import type { OutgoingMessage } from '../src/types/message'
 import { createConversationKey } from '../src/utils/conversationKey'
 import type { ImageMessageContent } from '../src/types/media'
 
@@ -129,4 +131,41 @@ it('phân trang tin ảnh/text không trùng ID; phiên mới đọc lại đư�
     request.mockResolvedValueOnce({ event: 'GET_PEOPLE_CHAT_MES', status: 'success', data: [photo] })
     await page(1)
     expect(parseImageMessage(store.getState().messages[createConversationKey(people)]!.messages[0].mes)).toEqual(content)
+})
+
+it.each(['đối chiếu', 'tải trang'])('ảnh chờ khớp bản lưu qua %s chỉ còn một ảnh, tải lại không hiện trùng', async mode => {
+    const mes = encoded()
+    const pending: OutgoingMessage = { kind: 'people', name: 'current', to: 'peer', mes,
+        localId: content.clientMessageId, clientMessageId: content.clientMessageId,
+        status: 'pending', sentAt: Date.now() }
+    store.dispatch(outgoingQueued({ conversation: people, message: pending }))
+    const raw = { id: 60, type: 0, name: 'current', to: 'peer', mes }
+    const request = vi.spyOn(socketClient, 'request').mockImplementation(async (_event, params) => ({
+        event: 'GET_PEOPLE_CHAT_MES', status: 'success', data: params?.page === 1 ? [raw] : [],
+    }))
+    const send = vi.spyOn(socketClient, 'send')
+    const sessionGeneration = store.getState().auth.sessionGeneration
+    if (mode === 'đối chiếu') await store.dispatch(reconcileOutgoing({ conversation: people, sessionGeneration }))
+    else await store.dispatch(fetchHistoryPage({ conversation: people, page: 1, sessionGeneration }))
+    const key = createConversationKey(people)
+    expect(store.getState().messages[key]?.outgoing).toHaveLength(0)
+    expect(store.getState().messages[key]?.messages).toMatchObject([{ id: 60, deliveryStatus: 'saved' }])
+    const page = mode === 'đối chiếu' ? 1 : 2
+    request.mockResolvedValueOnce({ event: 'GET_PEOPLE_CHAT_MES', status: 'success', data: [raw] })
+    await store.dispatch(fetchHistoryPage({ conversation: people, page, sessionGeneration }))
+    expect(store.getState().messages[key]?.messages).toHaveLength(1)
+    expect(store.getState().messages[key]?.outgoing).toHaveLength(0)
+    expect(send).not.toHaveBeenCalled()
+})
+
+it('không ghép ảnh khác người/đích/loại/mã/nội dung dù có cùng URL', () => {
+    const pending = { kind: 'people' as const, name: 'current', to: 'peer', mes: encoded() }
+    expect(matchesOutgoing(pending, { ...pending, id: 60 })).toBe(true)
+    for (const patch of [{ name: 'someone' }, { to: 'someone' }, { kind: 'room' as const },
+        { mes: encoded({ ...content, clientMessageId: 'c'.repeat(32) }) },
+        { mes: encoded({ ...content, image: { ...content.image, url: content.image.url.replace('test.png', 'other.png') } }) },
+        { mes: encoded({ ...content, image: { ...content.image, width: 100 } }) },
+        { mes: 'APPCHAT_IMAGE_V1{' }]) {
+        expect(matchesOutgoing(pending, { ...pending, ...patch })).toBe(false)
+    }
 })
