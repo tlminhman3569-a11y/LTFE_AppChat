@@ -79,6 +79,9 @@ export function useHistoryScroll(messages: Message[]) {
             rememberPosition()
         })
         observer.observe(history)
+        const list = history.querySelector('.chat-messages')
+        // Ảnh tải xong hoặc hiện lỗi có thể đổi chiều cao danh sách dù khung chat không đổi.
+        if (list) observer.observe(list)
         return () => {
             clearTimeout(timer)
             observer.disconnect()
