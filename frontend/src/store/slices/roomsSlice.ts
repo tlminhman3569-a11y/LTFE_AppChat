@@ -15,6 +15,7 @@ interface RoomEntry {
     requestId?: string
     leaveUncertain?: boolean
     leaveRejected?: string
+    joinUnconfirmed?: boolean
 }
 
 interface RoomsState {
@@ -83,6 +84,11 @@ const roomsSlice = createSlice({
     name: 'rooms',
     initialState: initialState(),
     reducers: {
+        // Metadata đọc không thay thế xác nhận JOIN_ROOM sau một thao tác JOIN.
+        roomJoinUnconfirmed(state, { payload }: PayloadAction<{ name: string; sessionGeneration: number }>) {
+            if (state.sessionGeneration !== payload.sessionGeneration) return
+            roomEntry(state, payload.name).joinUnconfirmed = true
+        },
         roomLeaveUncertain(state, { payload }: PayloadAction<{ name: string; sessionGeneration: number }>) {
             if (state.sessionGeneration !== payload.sessionGeneration) return
             const entry = roomEntry(state, payload.name)
@@ -108,6 +114,7 @@ const roomsSlice = createSlice({
             const entry = roomEntry(state, payload.name)
             entry.leaveUncertain = false
             entry.leaveRejected = undefined
+            entry.joinUnconfirmed = false
             const previous = entry.room
             entry.room = {
                 ...previous,
@@ -170,5 +177,5 @@ const roomsSlice = createSlice({
     },
 })
 
-export const { roomConfirmed, roomLeaveUncertain, roomLeaveRejected, roomLeft } = roomsSlice.actions
+export const { roomJoinUnconfirmed, roomConfirmed, roomLeaveUncertain, roomLeaveRejected, roomLeft } = roomsSlice.actions
 export default roomsSlice.reducer

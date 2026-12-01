@@ -17,6 +17,7 @@ import { useOutgoingMessages } from '../hooks/useChat'
 import { createConversationKey } from '../utils/conversationKey'
 import { createMessageId, serializeRichMessage, parseRichMessage } from '../utils/richMessage'
 import { getLeaveRequest, subscribeLeaveRequests } from '../features/rooms/leaveRoomRequestState'
+import { getImagePermission } from '../features/rooms/roomImagePermission'
 import { useImageDrafts } from '../features/upload/useImageDrafts'
 import ImagePicker from '../features/upload/ImagePicker'
 
@@ -48,6 +49,10 @@ export default function ChatLayout() {
             && !roomPermission?.leaveRejected
             && leaveRequest?.status !== 'pending' && leaveRequest?.status !== 'unknown'
             && leaveRequest?.status !== 'success'))
+
+    const imageBlockReason = useAppSelector(state => selectedConversation
+        ? getImagePermission(state, selectedConversation, sessionGeneration, leaveRequest).reason : '')
+    const canSendSelectedImage = Boolean(selectedConversation && canUseSocket && !isLoggingOut && !imageBlockReason)
 
     const receiveMessage = useEffectEvent((conversation: ConversationRef, message: Message) => {
         if (!canUseSocket || isLoggingOut) return
@@ -132,8 +137,8 @@ export default function ChatLayout() {
                             currentUser={currentUser}
                             sessionGeneration={sessionGeneration}
                             canLoad={canUseSocket}
-                            draft={getDraft(selectedConversation).map(run => run.text).join('')
-                                + (imageDraft?.file ? ' [Ảnh nháp]' : '')}
+                            hasImageDraft={Boolean(imageDraft?.file)}
+                            draft={getDraft(selectedConversation).map(run => run.text).join('')}
                             onLeaveConfirmed={conversation => {
                                 clearDraft(conversation)
                                 images.remove(conversation)
@@ -144,7 +149,8 @@ export default function ChatLayout() {
                     draft={selectedConversation ? getDraft(selectedConversation) : []}
                     imagePicker={selectedConversation && <ImagePicker
                         {...imageDraft}
-                        canSend={Boolean(canSend)}
+                        canSend={canSendSelectedImage}
+                        blockedReason={imageBlockReason}
                         onSelect={file => images.select(selectedConversation, file)}
                         onRemove={() => images.remove(selectedConversation)}
                         onSend={() => { void images.send(selectedConversation) }}

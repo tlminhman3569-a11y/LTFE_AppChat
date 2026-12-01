@@ -18,10 +18,10 @@ vi.mock('react', () => ({
     },
     useEffect: (effect: () => () => void) => { mocks.cleanup ??= effect() },
 }))
-vi.mock('../src/store', () => ({ store: { getState: () => ({ auth: mocks.auth, rooms: { byKey: mocks.rooms } }) } }))
+vi.mock('../src/store', () => ({ store: { subscribe: () => () => {}, getState: () => ({ auth: mocks.auth, rooms: { byKey: mocks.rooms } }) } }))
 vi.mock('../src/services/uploadApi', () => ({ uploadImage: mocks.upload }))
 vi.mock('../src/services/chatApi', () => ({ sendText: mocks.send }))
-vi.mock('../src/features/rooms/leaveRoomRequestState', () => ({ getLeaveRequest: mocks.leave }))
+vi.mock('../src/features/rooms/leaveRoomRequestState', () => ({ getLeaveRequest: mocks.leave, subscribeLeaveRequests: () => () => {} }))
 
 const people = { kind: 'people', name: 'peer' } as const
 const room = { kind: 'room', name: 'peer' } as const
