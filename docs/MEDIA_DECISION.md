@@ -243,3 +243,151 @@ URL upload và URL trong tin nhận/lịch sử phải dùng chung `isCloudinary
 Giới hạn tin chữ/ảnh lấy từ `maxMessageBytes` trong types/message.ts. `maxImageMessageBytes` trong types/media.ts chỉ là tên export lại để giữ hợp đồng CV55, không khai báo thêm giá trị 1900. Giới hạn này vẫn là mức frontend chọn, chưa phải giới hạn máy chủ đã xác minh
 
 Test sau review bổ sung URL đi qua .., %2e%2e, gạch chéo ngược, cổng riêng và cổng HTTPS mặc định. Bộ upload hiện có 18 test; các tình huống URL sai vẫn được gom theo hành vi
+
+
+## CV58 phần 1 — quản lý lượt upload
+
+Bộ quản lý nằm ở features/upload/uploadTask.ts, dùng lại uploadImage của CV55. Mỗi bộ giữ một lượt đang chạy, không lưu vào Redux hoặc storage
+
+```ts
+const upload = createUploadTask()
+const res = await upload.start(file, conversation, sessionGeneration)
+```
+
+- Giữ lại file, loại/tên hội thoại và sessionGeneration lúc bắt đầu. Đổi đối tượng hội thoại bên ngoài không đổi đích đã chụp
+- start tự hủy lượt trước của cùng bộ quản lý. Hai bộ quản lý riêng không hủy lẫn nhau
+- cancel hủy lượt hiện tại, gọi lại khi không có lượt đang chạy thì không làm gì. Promise của start trả null khi lời gọi upload kết thúc, không phải ngay khi cancel được gọi. Hủy không bảo đảm ảnh chưa được Cloudinary lưu
+- Lượt bị hủy hoặc bị thay thế trả null, kể cả khi service vẫn trả thành công hoặc ném lỗi đến muộn. Caller bỏ qua null, không dùng nó làm lỗi của ảnh mới
+- Lượt hiện tại trả kết quả upload kèm conversation và sessionGeneration. Lỗi upload thông thường giữ nguyên kind/message và không tự thử lại
+- Lỗi ngoài dự kiến được ném lại cho caller, controller vẫn được dọn. Lượt cũ kết thúc không dọn controller của lượt mới
+
+Giữ một bộ quản lý trong vòng đời composer, không tạo lại mỗi lần gõ hoặc mỗi lần chọn ảnh. Khi cần dừng, gọi upload.cancel()
+
+Ở phần 1, sessionGeneration chỉ là thông tin đi kèm, bộ quản lý chưa tự đọc phiên hiện tại hoặc quyền gửi. Phần 2 bên dưới bổ sung lớp quản lý theo phiên và nối vào đăng xuất. Hook ghép composer nằm ở phần 3, thao tác trên chat sẽ kiểm tra sau khi CV56 nối giao diện
+
+### Chạy kiểm tra trong WebStorm
+
+Mở Terminal tại frontend
+
+```powershell
+npm test -- scripts/cv58-upload-task.test.ts
+```
+
+Kỳ vọng 9 test đạt. Bộ test dùng uploadImage giả để điều khiển thứ tự trả lời, không gửi ảnh lên Cloudinary. Các ca gồm giữ đích/phiên, lỗi mạng, hủy, đổi lượt, phản hồi muộn, cleanup và hai bộ quản lý độc lập
+
+Phần này chưa thêm thao tác trên giao diện chat. Trang scripts/check-upload.html vẫn chỉ thử service CV55; bằng chứng bỏ ảnh/logout khi đang upload cần kiểm tra sau khi ghép composer CV56
+
+
+## CV58 phần 2 — hủy upload theo phiên
+
+Dùng createSessionUploadTask ở features/upload/sessionUploadTask.ts khi nối giao diện chọn ảnh. Bộ này bọc createUploadTask của phần 1 và đọc phiên từ Redux
+
+- Giữ phiên tại lúc tạo bộ quản lý, chụp đích khi gọi start(file, conversation). Trả kết quả như phần 1 hoặc null nếu đã hủy/đổi phiên
+- cancel() dùng khi bỏ ảnh, đổi file hoặc đổi hội thoại, sau đó vẫn dùng bộ quản lý đó để upload ảnh khác
+- dispose() dùng khi rời composer, bỏ đăng ký theo dõi Redux và đóng hẳn bộ quản lý. Gọi nhiều lần không gây lỗi
+- Tạo bộ quản lý trong effect của composer theo sessionGeneration và dispose trong cleanup. Không tạo lại khi gõ chữ hoặc tạo subscription trong lúc render
+- Đổi tài khoản, đăng nhập lại cùng username hoặc xóa/kiểm tra phiên đều hủy lượt đang chờ. Kết quả hoặc lỗi cũ đến muộn trả null
+- endSession gọi cancelSessionUploads trước khi chờ LOGOUT. Cả bộ quản lý đã có và bộ mới tạo trong lúc chờ đều không được upload bằng phiên đang đăng xuất
+- Chỉ đổi trạng thái socket hoặc nối lại cùng phiên không tự hủy request HTTP tới Cloudinary. Khi cần gửi tin sau đó vẫn phải chờ quyền gửi hợp lệ
+- Hủy request không bảo đảm Cloudinary chưa lưu ảnh. Không tự upload lại, xóa ảnh trên cloud hoặc phát SEND_CHAT
+
+### Phần chờ ghép CV56
+
+Develop hiện chưa có giao diện chọn ảnh CV56, nên phần này chưa nối nút bỏ ảnh trên chat. Khi ghép, CV56 gọi cancel lúc bỏ/đổi ảnh hoặc chuyển hội thoại, bỏ qua kết quả null và dọn bằng dispose khi rời composer
+
+Trước khi sử dụng URL hoặc gửi SEND_CHAT, caller phải kiểm tra file đang chọn, sessionGeneration, loại/tên hội thoại và quyền gửi hiện tại. Không đổi đích sang hội thoại vừa chọn, không gửi khi đã logout hoặc không còn quyền gửi phòng. Đây vẫn là bước ghép cần kiểm tra trên giao diện khi CV56 có code
+
+### Kiểm tra trong WebStorm
+
+Mở Terminal ở frontend rồi chạy
+
+```powershell
+npm test -- scripts/cv58-upload-task.test.ts scripts/cv58-session-upload.test.ts
+npm run build
+npm run lint
+```
+
+Kỳ vọng 21 test CV58 đạt, gồm 9 test quản lý lượt và 12 test theo phiên. Upload và LOGOUT trong bộ này được giả lập, không dùng tài khoản hoặc tải ảnh thật lên Cloudinary
+
+Các ca mới kiểm tra đăng xuất khi LOGOUT còn chờ, chặn bộ quản lý tạo lại trong phiên cũ, đổi tài khoản, đăng nhập lại cùng username, lỗi trả muộn, hủy nhiều lượt, cleanup và nối lại socket cùng phiên
+
+Chưa có cách thử bỏ ảnh trên giao diện chat ở phần này vì còn chờ CV56. Trang scripts/check-upload.html chỉ kiểm tra service CV55, không dùng làm bằng chứng cho vòng đời upload theo phiên
+
+
+## CV58 phần 3 — hook để CV56 ghép composer
+
+Hook useImageUpload nằm ở features/upload/useImageUpload.ts. Chưa thêm nút chọn ảnh vào chat hoặc đổi luồng tin chữ
+
+CV56 giữ selectedFile, preview và object URL. Hook chỉ nhận file đã chọn, đích và hàm kiểm tra quyền để quản lý upload. Khi bỏ ảnh, CV56 gọi cancel và đặt selectedFile về null; khi đổi ảnh thì truyền File mới. Preview vẫn do CV56 tạo và gọi URL.revokeObjectURL khi bỏ/đổi ảnh hoặc unmount
+
+### Cách gọi
+
+Component dùng hook phải nằm trong Redux Provider của ứng dụng
+
+```tsx
+const imageUpload = useImageUpload({
+    file: selectedFile,
+    conversation,
+    canSendNow,
+})
+
+async function confirmImage() {
+    await imageUpload.upload((image, target) => {
+        // CV56 đóng gói tin ảnh, tạo pending và gọi SEND_CHAT theo đích target
+        sendUploadedImage(image, target)
+    })
+}
+
+function removeImage() {
+    imageUpload.cancel()
+    setSelectedFile(null)
+}
+```
+
+selectedFile, canSendNow và sendUploadedImage trong ví dụ là phần CV56 cung cấp, không phải các hàm mới của service upload
+
+canSendNow nhận ConversationRef và trả boolean đồng bộ. Hàm phải đọc quyền hiện tại ở lúc được gọi, ví dụ lấy auth/rooms từ store.getState và yêu cầu rời phòng hiện tại. Không truyền hàm chỉ trả lại một biến canSend đã chụp trước lúc upload
+
+Giữ điều kiện như ChatLayout: phiên hợp lệ, socket đã xác thực, không đang logout; chat phòng cần member/owner, không leaveRejected, không có OUT pending/unknown/success. So sánh cả kind và name, không chỉ tên hiển thị
+
+Hook tự kiểm tra lại phiên, file, đích và kết nối trước khi bàn giao, còn điều kiện gửi phòng do canSendNow xác nhận. Khi đổi tài khoản phải xóa selectedFile và preview của tài khoản cũ trong phần state CV56, hook sẽ hủy lượt cũ và không tự upload ảnh sang phiên mới
+
+### Kết quả trả về
+
+| Trường | Ý nghĩa |
+| --- | --- |
+| status = idle | Chưa có lượt upload hoặc đã hủy |
+| status = uploading | Request upload đang chờ |
+| status = ready | Đã có URL nhưng chưa được gửi, chờ xác nhận lại |
+| status = success | Đã chuyển ảnh cho callback CV56, chưa có nghĩa tin đã được máy chủ lưu |
+| status = error | Không được bắt đầu hoặc upload lỗi, đọc error để hiển thị |
+| status = send-error | Callback bước gửi gặp lỗi, không bàn giao lại cùng ảnh để tránh gửi trùng |
+| error | Thông báo của lượt hiện tại, ảnh cũ không ghi đè lỗi của ảnh mới |
+| upload(callback) | Chỉ chạy khi người dùng xác nhận, mỗi lượt chỉ bàn giao một lần |
+| cancel() | Hủy lượt hiện tại, bỏ URL đã giữ và cho phép bắt đầu lượt mới |
+
+Chọn ảnh, render lại, đổi trạng thái socket hoặc nhận lại quyền không tự gọi upload hay SEND_CHAT. Nút xác nhận nên khóa khi uploading, success hoặc send-error
+
+- Đổi file, đổi loại/tên hội thoại, đổi phiên hoặc unmount đều dọn bộ quản lý cũ
+- Bấm liên tiếp trong lúc upload không tạo thêm request
+- Reconnect cùng phiên không hủy HTTP đang chạy. Nếu ảnh xong khi chưa được gửi thì giữ URL ở ready, nối lại không tự bàn giao; người dùng xác nhận lần nữa mới dùng URL đã có
+- Callback nhận đúng đích đã chụp và được gọi đồng bộ, không chèn await giữa lúc nhận ảnh và tạo pending/gửi. Nếu CV56 cần chờ thêm việc khác thì phải kiểm tra lại phiên/đích/quyền ngay trước SEND_CHAT
+- Nếu callback ném lỗi, hook báo send-error và không tự thử callback lần nữa vì tin có thể đã được gửi. CV56 xử lý bằng pending/clientMessageId và đối chiếu lịch sử, không gọi cancel để gửi lại ngay bằng mã mới
+- Lỗi upload vẫn giữ thông báo gốc và không tự thử lại. Chỉ người dùng xác nhận mới gọi lại service
+- Hook không tự tạo object URL, xóa ảnh trên Cloudinary, serialize tin ảnh hoặc gắn nhãn Đã lưu
+
+### Test trong WebStorm
+
+Sau khi lấy nhánh về, chạy npm ci trong frontend để có jsdom. Package này chỉ dùng cho test, không thêm vào mã chạy trên web
+
+```powershell
+npm test -- scripts/cv58-upload-task.test.ts scripts/cv58-session-upload.test.ts scripts/cv58-image-upload.test.tsx
+npm run build
+npm run lint
+```
+
+Kỳ vọng 41 test CV58 đạt: 9 quản lý lượt, 12 theo phiên, 20 hook composer. Bộ hook chạy React thật với createRoot/act trong jsdom, chỉ giả lập uploadImage và phản hồi LOGOUT. Không mock useState/useEffect, không upload ảnh thật lên Cloudinary
+
+Các ca mới gồm chọn/bỏ/đổi file, người/phòng trùng tên, unmount, StrictMode, đổi tài khoản, logout trả chậm, logout chen trước callback, đổi quyền, ngắt socket, giữ URL để xác nhận lại, lỗi upload và lỗi ở bước gửi
+
+Khung xử lý đã có để CV56 dùng trước. Chưa coi toàn bộ CV58 đã nghiệm thu trên /chat: sau khi ghép CV56 còn phải thử preview, nút bỏ/đổi ảnh, logout lúc upload, quyền phòng và SEND_CHAT/lịch sử bằng API thật
