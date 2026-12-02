@@ -1,4 +1,5 @@
 import { parseRichMessage } from '../utils/richMessage'
+import { parseImageMessage } from '../utils/imageMessage'
 import type { ApiResult, ConversationRef } from '../types/api'
 import type { HistoryPage, Message } from '../types/message'
 import { loadRoom } from './roomsApi'
@@ -14,8 +15,8 @@ function readMessage(value: unknown): Message | null {
     const message: Message = { kind: value.type === 0 ? 'people' : 'room', name: value.name, to: value.to, mes: value.mes }
     if ('id' in value && (typeof value.id === 'string' || typeof value.id === 'number')) message.id = value.id
     if ('createAt' in value && typeof value.createAt === 'string') message.createAt = value.createAt
-    const rich = parseRichMessage(message.mes)
-    if (rich) message.clientMessageId = rich.clientMessageId
+    const content = parseRichMessage(message.mes) ?? parseImageMessage(message.mes)
+    if (content) message.clientMessageId = content.clientMessageId
     return message
 }
 
@@ -34,7 +35,7 @@ export async function loadHistory(conversation: ConversationRef, page: number, c
 
         return { status: 'success', data: { conversation, page, messages: result.data.messages.map(message => ({
             ...message,
-            clientMessageId: parseRichMessage(message.mes)?.clientMessageId,
+            clientMessageId: (parseRichMessage(message.mes) ?? parseImageMessage(message.mes))?.clientMessageId,
             deliveryStatus: message.name === currentUser ? 'saved' as const : undefined,
         })), room: result.data } }
     }
