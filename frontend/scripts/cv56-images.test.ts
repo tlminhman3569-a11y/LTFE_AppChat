@@ -6,9 +6,9 @@ import { useImageDrafts } from '../src/features/upload/useImageDrafts'
 const mocks = vi.hoisted(() => ({
     refs: [] as { current: unknown }[], cursor: 0, state: undefined as unknown,
     cleanup: undefined as undefined | (() => void),
-    auth: { authStatus: 'authenticated', connectionStatus: 'connected', sessionGeneration: 1 },
+    auth: { authStatus: 'authenticated', connectionStatus: 'connected', sessionGeneration: 1, currentUser: 'current' },
     rooms: {} as Record<string, unknown>,
-    upload: vi.fn(), send: vi.fn(), leave: vi.fn(),
+    upload: vi.fn(), send: vi.fn(), leave: vi.fn(), dispatch: vi.fn(),
 }))
 vi.mock('react', () => ({
     useRef: (value: unknown) => mocks.refs[mocks.cursor++] ?? (mocks.refs[mocks.cursor - 1] = { current: value }),
@@ -18,7 +18,10 @@ vi.mock('react', () => ({
     },
     useEffect: (effect: () => () => void) => { mocks.cleanup ??= effect() },
 }))
-vi.mock('../src/store', () => ({ store: { getState: () => ({ auth: mocks.auth, rooms: { byKey: mocks.rooms } }) } }))
+vi.mock('../src/store', () => ({ store: {
+    getState: () => ({ auth: mocks.auth, rooms: { byKey: mocks.rooms }, messages: {} }),
+    subscribe: () => () => {}, dispatch: mocks.dispatch,
+} }))
 vi.mock('../src/services/uploadApi', () => ({ uploadImage: mocks.upload }))
 vi.mock('../src/services/chatApi', () => ({ sendText: mocks.send }))
 vi.mock('../src/features/rooms/leaveRoomRequestState', () => ({ getLeaveRequest: mocks.leave }))
@@ -40,13 +43,14 @@ function DraftHarness() {
 beforeEach(() => {
     vi.stubEnv('VITE_CLOUDINARY_CLOUD_NAME', 'demo')
     mocks.refs = []; mocks.cursor = 0; mocks.state = undefined; mocks.cleanup = undefined
-    mocks.auth = { authStatus: 'authenticated', connectionStatus: 'connected', sessionGeneration: 1 }
+    mocks.auth = { authStatus: 'authenticated', connectionStatus: 'connected', sessionGeneration: 1, currentUser: 'current' }
     mocks.rooms = {}; mocks.leave.mockReset(); mocks.send.mockReset()
     mocks.upload.mockReset().mockResolvedValue({ status: 'success', data: image })
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.stubGlobal('window', { confirm: vi.fn(() => true) })
 })
-afterEach(() => { mocks.cleanup?.(); vi.restoreAllMocks(); vi.unstubAllEnvs() })
+afterEach(() => { mocks.cleanup?.(); vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
 describe('CV56 — mã hóa tin ảnh theo hợp đồng CV55', () => {
     it('round trip đúng schema, escape Unicode và giữ clientMessageId', () => {

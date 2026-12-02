@@ -19,6 +19,7 @@ import { createMessageId, serializeRichMessage, parseRichMessage } from '../util
 import { getLeaveRequest, subscribeLeaveRequests } from '../features/rooms/leaveRoomRequestState'
 import { useImageDrafts } from '../features/upload/useImageDrafts'
 import ImagePicker from '../features/upload/ImagePicker'
+import { parseImageMessage } from '../utils/imageMessage'
 
 export default function ChatLayout() {
     const dispatch = useAppDispatch()
@@ -133,7 +134,7 @@ export default function ChatLayout() {
                             sessionGeneration={sessionGeneration}
                             canLoad={canUseSocket}
                             draft={getDraft(selectedConversation).map(run => run.text).join('')
-                                + (imageDraft?.file ? ' [Ảnh nháp]' : '')}
+                                + (imageDraft?.file || imageDraft?.uploaded ? ' [Ảnh nháp]' : '')}
                             onLeaveConfirmed={conversation => {
                                 clearDraft(conversation)
                                 images.remove(conversation)
@@ -192,6 +193,14 @@ export default function ChatLayout() {
                     onRestorePending={message => {
                         if (!selectedConversation || hasDraft(selectedConversation)) {
                             setSendError('Đang có bản nháp. Hãy xử lý bản nháp trước khi sửa tin này.')
+                            return
+                        }
+                        if (parseImageMessage(message.mes)) {
+                            if (imageDraft?.file || imageDraft?.uploaded) {
+                                setSendError('Đang có ảnh nháp. Hãy xử lý ảnh nháp trước khi thử lại.')
+                                return
+                            }
+                            images.restore(selectedConversation, message)
                             return
                         }
                         const content = parseRichMessage(message.mes)
