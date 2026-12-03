@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import MessageImage from '../src/components/MessageImage'
 import { act, useLayoutEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import type { Root } from 'react-dom/client'
@@ -68,6 +69,7 @@ afterEach(async () => {
     await act(async () => { root.unmount() })
     host.remove()
     store.dispatch(sessionCleared({}))
+    vi.useRealTimers()
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.unstubAllEnvs()
@@ -252,4 +254,151 @@ describe('ảnh nháp qua Fetch và adapter thật', () => {
         expect(URL.revokeObjectURL).toHaveBeenCalledOnce()
         expect(sendText).not.toHaveBeenCalled()
     })
+
+    it('Fetch không trả lời quá 30 giây thì dừng và cho người dùng thử lại', async () => {
+        await act(async () => { drafts.select(people, file) })
+        vi.useFakeTimers()
+        reqSpy.mockImplementationOnce((_url, options) => new Promise((_done, reject) => {
+            options?.signal?.addEventListener('abort', () => reject(new DOMException('Stopped', 'AbortError')))
+        }))
+        let pending!: Promise<void>
+        await act(async () => { pending = drafts.send(people) })
+        const signal = reqSpy.mock.calls[0][1]?.signal
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(29_999) })
+
+        expect(signal?.aborted).toBe(false)
+        expect(drafts.get(people)?.uploading).toBe(true)
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(1)
+            await pending
+        })
+
+        expect(signal?.aborted).toBe(true)
+        expect(drafts.get(people)?.uploading).toBe(false)
+        expect(drafts.get(people)?.file).toBe(file)
+        expect(drafts.get(people)?.error).toContain('Upload quá 30 giây')
+        expect(sendText).not.toHaveBeenCalled()
+        expect(reqSpy).toHaveBeenCalledOnce()
+
+        vi.useRealTimers()
+        await act(async () => { await drafts.send(people) })
+
+        expect(reqSpy).toHaveBeenCalledTimes(2)
+        expect(sendText).toHaveBeenCalledOnce()
+    })
+
+    it('timeout bao gồm cả lúc đang chờ đọc JSON của Cloudinary', async () => {
+        await act(async () => { drafts.select(people, file) })
+        vi.useFakeTimers()
+        reqSpy.mockImplementationOnce(async (_url, options) => ({
+            ok: true,
+            json: () => new Promise((_done, reject) => {
+                options?.signal?.addEventListener('abort', () => reject(new DOMException('Stopped', 'AbortError')))
+            }),
+        } as Response))
+        let pending!: Promise<void>
+        await act(async () => { pending = drafts.send(people) })
+
+        await act(async () => {
+            await vi.advanceTimersByTimeAsync(30_000)
+            await pending
+        })
+
+        expect(drafts.get(people)?.error).toContain('Upload quá 30 giây')
+        expect(drafts.get(people)?.uploading).toBe(false)
+        expect(sendText).not.toHaveBeenCalled()
+    })
+
+    it('mất mạng trong Fetch giữ ảnh và không tự upload lại', async () => {
+        reqSpy.mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        await act(async () => { drafts.select(people, file) })
+
+        await act(async () => { await drafts.send(people) })
+
+        expect(drafts.get(people)?.error).toBe('Không có phản hồi từ máy chủ')
+        expect(drafts.get(people)?.file).toBe(file)
+        expect(drafts.get(people)?.uploading).toBe(false)
+        expect(reqSpy).toHaveBeenCalledOnce()
+        expect(sendText).not.toHaveBeenCalled()
+    })
+
+    it('phiên hết hạn giữa upload hủy HTTP và không gửi URL cũ', async () => {
+        const reply = waitForFetch()
+        await act(async () => { drafts.select(people, file) })
+        let pending!: Promise<void>
+        await act(async () => { pending = drafts.send(people) })
+        const signal = reqSpy.mock.calls[0][1]?.signal
+
+        await act(async () => {
+            store.dispatch(sessionCleared({ restoreError: 'Phiên đã hết hạn, vui lòng đăng nhập lại' }))
+            root.render(null)
+        })
+        await act(async () => {
+            reply.resolve(Response.json(cloudReply))
+            await pending
+        })
+
+        expect(signal?.aborted).toBe(true)
+        expect(URL.revokeObjectURL).toHaveBeenCalledOnce()
+        expect(sendText).not.toHaveBeenCalled()
+    })
+
+    it('phiên hết hạn sau khi giữ URL vẫn không được dùng URL đó gửi ảnh', async () => {
+        const reply = waitForFetch()
+        await act(async () => { drafts.select(people, file) })
+        let pending!: Promise<void>
+        await act(async () => { pending = drafts.send(people) })
+        await act(async () => { store.dispatch(connectionStatusChanged('disconnected')) })
+        await act(async () => {
+            reply.resolve(Response.json(cloudReply))
+            await pending
+        })
+        const sendOldDraft = drafts.send
+
+        await act(async () => { store.dispatch(sessionCleared({})) })
+        await act(async () => { await sendOldDraft(people) })
+
+        expect(reqSpy).toHaveBeenCalledOnce()
+        expect(sendText).not.toHaveBeenCalled()
+    })
+
+    it('upload xong đã dọn timeout, chờ lâu cũng không hủy request thành công', async () => {
+        await act(async () => { drafts.select(people, file) })
+        vi.useFakeTimers()
+
+        await act(async () => { await drafts.send(people) })
+        const signal = reqSpy.mock.calls[0][1]?.signal
+        await act(async () => { await vi.advanceTimersByTimeAsync(60_000) })
+
+        expect(signal?.aborted).toBe(false)
+        expect(sendText).toHaveBeenCalledOnce()
+        expect(vi.getTimerCount()).toBe(0)
+    })
+
+    it('URL ảnh không tải được có nút thử lại, không phát lại tin nhắn', async () => {
+        await act(async () => {
+            root.render(<MessageImage image={{
+                url: cloudReply.secure_url, publicId: 'anh', mimeType: 'image/png', bytes: 3, width: 80, height: 60,
+            }} />)
+        })
+        const image = host.querySelector('img')!
+
+        await act(async () => { image.dispatchEvent(new Event('error')) })
+
+        expect(host.textContent).toContain('Không tải được ảnh')
+        expect(host.querySelector('a')?.getAttribute('href')).toBe(cloudReply.secure_url)
+
+        const retry = host.querySelector('button')!
+        await act(async () => { retry.click() })
+        const newImage = host.querySelector('img')!
+        await act(async () => { newImage.dispatchEvent(new Event('load')) })
+
+        expect(newImage).not.toBe(image)
+        expect(host.textContent).not.toContain('Không tải được ảnh')
+        expect(reqSpy).not.toHaveBeenCalled()
+        expect(sendText).not.toHaveBeenCalled()
+    })
+
 })

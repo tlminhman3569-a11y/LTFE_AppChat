@@ -434,3 +434,57 @@ Bộ này dùng React thật trong jsdom, uploadApi/fetchJson/serializer và Red
 3. Khi upload thành công, tin gửi tới đúng người/phòng đã chọn, preview được dọn. Nhãn đã gửi yêu cầu không có nghĩa tin đã lưu, cần đọc lại lịch sử để đối chiếu
 4. Dùng DevTools Request blocking chặn request tới api.cloudinary.com, chọn ảnh rồi gửi. Kỳ vọng báo Không có phản hồi từ máy chủ, ảnh nháp còn, không phát SEND_CHAT. Bỏ chặn rồi chủ động gửi lại
 5. Giới hạn ca lỗi mạng kéo dài, phiên hết hạn, tải URL ảnh và bằng chứng API thật tiếp tục ở phần 2. Chưa đánh dấu hoàn tất toàn bộ CV59 từ các test giả lập phần 1
+
+
+## CV59 phần 2 — mạng gián đoạn, phiên hết hạn và URL ảnh
+
+Upload có thời hạn 30 giây tại uploadApi, tính cả lúc chờ header và đọc JSON. Đây là mức chờ của frontend cho bản demo, không phải thời hạn do Cloudinary công bố
+
+- Quá thời gian thì adapter hủy Fetch, trả kind timeout và thông báo Upload quá 30 giây, ảnh nháp vẫn được giữ. Kiểm tra mạng rồi thử lại
+- Bỏ ảnh/logout vẫn là hủy chủ động, không đổi thành timeout. Timer và listener hủy được dọn khi request kết thúc
+- Timeout không chứng minh Cloudinary chưa lưu ảnh. Không tự upload lại; người dùng xác nhận thử lại mới tạo request khác, ảnh thử có thể còn trong cloud
+- Mạng lỗi giữ ảnh nháp, không phát SEND_CHAT. Mạng trở lại không tự gửi, URL đã upload và clientMessageId được dùng lại khi phù hợp như phần 1
+- Phiên hết hạn khi upload đang chờ hủy HTTP, bỏ kết quả muộn; callback giữ URL của phiên cũ cũng không gửi được
+- MessageImage của CV60 đã có thông báo lỗi tải URL và Thử tải lại ảnh. Phần này kiểm tra lại bằng React/DOM, không sửa component hoặc gửi lại tin khi chỉ tải lại ảnh
+
+### Chạy kiểm tra
+
+Mở Terminal WebStorm tại frontend
+
+```powershell
+npm test -- scripts/cv59-upload-integration.test.tsx scripts/cv55-upload.test.ts
+npm run build
+npm run lint
+```
+
+CV59 hiện có 16 test tích hợp, cùng 18 test upload CV55 là 34 test. Các ca HTTP/body treo được kiểm tra bằng timer giả và Fetch giả, không cần chờ 30 giây trong CLI. CV55 đổi một kiểm tra để xác nhận signal gửi tới Fetch thật sự đã abort, không yêu cầu nó là cùng object signal do caller truyền vì adapter nay kết hợp thêm timeout
+
+### Kết quả và bằng chứng
+
+- Test API thật: scripts/cv55-upload-live.test.ts chạy đạt 1/1 với ảnh PNG mẫu, upload lên Cloudinary và tải lại URL trả về được. Không gửi tin ảnh cho tài khoản khác trong lượt này
+- Giao diện /chat: giữ request Cloudinary ở trạng thái chờ có điều khiển. Sau 30 giây có thông báo timeout, preview/file nháp vẫn còn và nút Gửi ảnh được mở lại
+- Giao diện phiên hết hạn: chủ động phát sessionCleared với thông báo hết phiên, ứng dụng về /login. Đây là giả lập trạng thái auth, không phải bằng chứng server tự từ chối RE_LOGIN trong lượt này
+- Bằng chứng cục bộ: CV59-upload-timeout.jpg và CV59-phien-het-han.jpg, đính kèm trực tiếp khi tạo PR
+
+Thử lại trên web: chọn ảnh → DevTools Network chuyển Offline trước khi bấm Gửi ảnh để thử lỗi mạng. Với request quá chậm, dùng Slow 3G và ảnh gần giới hạn 5 MiB để thử thời hạn 30 giây, kết quả phụ thuộc tốc độ mạng. Khi timeout, preview phải còn, không tự SEND_CHAT; có thể Bỏ ảnh hoặc chủ động xác nhận lại sau khi mạng ổn định
+
+Thử URL ảnh: mở hội thoại có tin ảnh hợp lệ → chặn URL đó bằng DevTools Request blocking → tải lại để thấy Không tải được ảnh → bỏ chặn → bấm Thử tải lại ảnh. Chỉ tạo yêu cầu tải ảnh, không upload hoặc gửi lại tin
+
+Lượt này không xác nhận lại đầy đủ gửi/nhận và đọc lịch sử ảnh giữa hai tài khoản ở chat riêng/phòng trên API thật, cũng chưa thử lỗi DNS hoặc mất mạng hệ điều hành kéo dài. Các trường hợp đó cần đối chiếu cùng bằng chứng CV56/CV60/CV62 trước khi nhóm chốt toàn luồng, không lấy test giả lập thay kết quả API thật
+
+
+### Đối chiếu hai tài khoản bằng API thật — 03/12/2026
+
+Tạo hai tài khoản thử riêng, dùng ảnh PNG mẫu 80 × 60, không gửi tới tài khoản của thành viên khác
+
+Chat riêng: gửi qua ImagePicker tới tài khoản B, upload Cloudinary thành công. B mở được ảnh thật; sau reload, RE_LOGIN và đọc lại lịch sử có đúng một bản lưu ID 17033, clientMessageId ca8eaa9382959ee631587c64dbbdc99d, tác giả/đích khớp A/B. Ảnh tải được từ URL sau reload
+
+Khi vừa mở chat phía nhận trước reload, quan sát hai bubble cùng URL; lịch sử sau reload chỉ có một bản lưu. Chưa kết luận server gửi/lưu trùng. Cần Kiệt đối chiếu ghép realtime và lịch sử ở CV25/CV26/CV30/CV60, không dùng lượt này để ghi toàn bộ UI gửi/nhận đã đạt
+
+Chat phòng bị chặn: phòng thử cv59_room_1796313997472 tạo thành công, own đúng tài khoản A. Tài khoản B gọi JOIN_ROOM trả success nhưng userList trong phản hồi GET_ROOM_CHAT_MES gốc là [{ id: 765, name: Danh }], không có B. Adapter của B trả membership unknown và giao diện khóa Chọn ảnh với thông báo Chưa xác định quyền gửi ảnh trong phòng
+
+Đây là dữ liệu đã đối chiếu trực tiếp bằng socket, chưa xác định nguyên nhân phía máy chủ/phiên. Không đổi membership để vượt qua kiểm tra, không gửi ảnh phòng hoặc thử OUT bằng phiên chưa được xác nhận danh tính. Cần người phụ trách API phối hợp Kiệt (adapter phòng) và Mẫn (auth/socket) xác minh trước khi thử lại
+
+Bằng chứng cục bộ: CV59-chat-rieng-nhan-anh.jpg, CV59-chat-rieng-sau-reload.jpg, CV59-phong-quyen-chua-khop.jpg và CV59-live-result.json. Log chỉ giữ mã tin, URL và phản hồi phòng đã bỏ thông tin đăng nhập/mã phiên
+
+Kết luận lượt API thật: chat riêng đã xác minh bản lưu và URL sau reload; UI lúc ghép realtime/history còn hiện tượng cần theo dõi. Chat phòng BLOCKED bởi thành viên không khớp tài khoản thử. Chưa nghiệm thu toàn bộ CV59, không ghi gửi ảnh phòng đã đạt
