@@ -391,3 +391,46 @@ Kỳ vọng 41 test CV58 đạt: 9 quản lý lượt, 12 theo phiên, 20 hook c
 Các ca mới gồm chọn/bỏ/đổi file, người/phòng trùng tên, unmount, StrictMode, đổi tài khoản, logout trả chậm, logout chen trước callback, đổi quyền, ngắt socket, giữ URL để xác nhận lại, lỗi upload và lỗi ở bước gửi
 
 Khung xử lý đã có để CV56 dùng trước. Chưa coi toàn bộ CV58 đã nghiệm thu trên /chat: sau khi ghép CV56 còn phải thử preview, nút bỏ/đổi ảnh, logout lúc upload, quyền phòng và SEND_CHAT/lịch sử bằng API thật
+
+
+## CV59 phần 1 — nối upload với bản chat đã ghép ảnh
+
+Nền develop 35aeabb đã có CV56, CV60 và CV62. Luồng trên ChatLayout dùng useImageDrafts để giữ ảnh riêng từng hội thoại, ImagePicker để chọn/xem trước/bỏ ảnh và uploadApi để gọi Cloudinary
+
+useImageDrafts trước đây tự tạo AbortController, không đăng ký vào bộ hủy phiên của CV58. Phần này chuyển từng lượt gửi sang createSessionUploadTask. Không thay cả hook nháp bằng useImageUpload vì cần giữ nhiều nháp riêng theo người/phòng
+
+- Bỏ/đổi ảnh, unmount và cancelUploads dọn bộ quản lý của đúng lượt
+- endSession hủy HTTP đang chạy ngay khi bắt đầu logout, kể cả khi caller không gọi cancelUploads ở ChatLayout
+- Phiên đang chờ LOGOUT không được mở lượt mới hoặc dùng URL đã giữ để gửi
+- Lỗi HTTP/JSON/URL trả về được chuyển qua uploadApi và hiện trên ảnh nháp, không tự gửi hoặc upload lại
+- Mất socket thoáng qua vẫn giữ HTTP theo CV62. Nếu upload xong lúc offline thì giữ URL và clientMessageId, lần xác nhận tiếp theo không Fetch lại
+- Giữ nguyên kiểm tra quyền phòng CV62 và phân biệt người/phòng cùng tên
+- finally dọn bộ quản lý và subscription sau khi lượt kết thúc
+
+uploadApi và fetchJson hiện đã trả đúng dữ liệu/lỗi cho các ca phần 1, chưa cần sửa hai service này. Bộ test mới đi qua service thật để kiểm tra phần ghép, chỉ giả lập Fetch, LOGOUT và bước sendText
+
+Script check-cv62.mjs có cập nhật dependency để đọc thêm uploadTask/sessionUploadTask thật. Giữ nguyên các ca kiểm tra quyền phòng đang có
+
+### Chạy trong WebStorm
+
+Mở Terminal tại frontend, chạy npm ci nếu chưa cài dependencies
+
+```powershell
+npm test -- scripts/cv59-upload-integration.test.tsx
+npm test -- scripts/cv56-images.test.ts scripts/cv58-image-upload.test.tsx scripts/cv58-session-upload.test.ts scripts/cv58-upload-task.test.ts
+node scripts/check-cv62.mjs
+npm run build
+npm run lint
+```
+
+Bộ CV59 phần 1 có 9 test: xác nhận mới Fetch, FormData/URL/ID đúng hợp đồng, HTTP 503, JSON hỏng, URL khác cloud, bỏ ảnh, logout lúc HTTP đang chờ, nối lại dùng URL cũ, chặn URL đã giữ khi logout và unmount. Một số test kiểm tra nhiều bước của cùng hành vi
+
+Bộ này dùng React thật trong jsdom, uploadApi/fetchJson/serializer và Redux thật. Không upload lên Cloudinary hay phát tin tới máy chủ, kết quả chưa phải bằng chứng API thật
+
+### Thử trên giao diện
+
+1. Chạy npm run dev, đăng nhập tài khoản thử, mở chat riêng và chọn JPEG/PNG/WebP nhỏ hơn 5 MiB
+2. Trước khi bấm Gửi ảnh phải có preview nhưng chưa có request image/upload. Bấm xác nhận một lần, kiểm tra FormData chỉ gồm file/upload_preset, không tự đặt Content-Type hoặc gửi thông tin đăng nhập AppChat
+3. Khi upload thành công, tin gửi tới đúng người/phòng đã chọn, preview được dọn. Nhãn đã gửi yêu cầu không có nghĩa tin đã lưu, cần đọc lại lịch sử để đối chiếu
+4. Dùng DevTools Request blocking chặn request tới api.cloudinary.com, chọn ảnh rồi gửi. Kỳ vọng báo Không có phản hồi từ máy chủ, ảnh nháp còn, không phát SEND_CHAT. Bỏ chặn rồi chủ động gửi lại
+5. Giới hạn ca lỗi mạng kéo dài, phiên hết hạn, tải URL ảnh và bằng chứng API thật tiếp tục ở phần 2. Chưa đánh dấu hoàn tất toàn bộ CV59 từ các test giả lập phần 1
