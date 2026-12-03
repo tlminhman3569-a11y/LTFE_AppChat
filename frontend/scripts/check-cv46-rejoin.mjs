@@ -14,8 +14,8 @@ async function check(description, task) {
 function load(path, modules = {}) {
     const input = readFileSync(new URL(path, src), 'utf8')
     const code = ts.transpileModule(input, { compilerOptions: {
-        target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
-    } }).outputText
+            target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
+        } }).outputText
     const module = { exports: {} }
     runInNewContext(code, {
         module, exports: module.exports, console, setTimeout, clearTimeout,
@@ -68,13 +68,14 @@ const mockReact = {
     useSyncExternalStore: (_subscribe, snapshot) => snapshot(),
 }
 const mockHooks = { useAppSelector: selector => selector({ auth: { sessionGeneration: generation } }) }
-const mockStore = { store: { getState: () => ({ auth: { sessionGeneration: generation } }) } }
+const mockStore = { store: { getState: () => ({ auth: { sessionGeneration: generation, authStatus: 'authenticated' }, rooms: redux }) } }
+const permission = load('features/rooms/roomImagePermission.ts', { '../../utils/conversationKey': { createConversationKey: item => JSON.stringify([item.kind, item.name]) } })
 const joinComponent = load('features/rooms/JoinRoom.tsx', {
     react: mockReact, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'Fragment' },
     './roomMockServices': { mockJoinRoom: () => { throw Error('Must use provided stub') } },
     './roomRequestState': req,
     '../../store/hooks': mockHooks, '../../store': mockStore,
-    './leaveRoomRequestState': leave,
+    './leaveRoomRequestState': leave, './roomImagePermission': permission,
 }).default
 const leaveComponent = load('features/rooms/LeaveRoom.tsx', {
     react: mockReact, 'react/jsx-runtime': { jsx, jsxs: jsx },

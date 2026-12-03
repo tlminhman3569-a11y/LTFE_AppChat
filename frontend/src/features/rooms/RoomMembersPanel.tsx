@@ -9,9 +9,9 @@ import type { RoomConversationRef } from '../../types/room'
 import MemberList from './MemberList'
 import './room-mobile.css'
 
-type Props = { conversation: RoomConversationRef; currentUser: string | null; sessionGeneration: number; canLoad: boolean; draft: string; onLeaveConfirmed: (conversation: ConversationRef) => void }
+type Props = { conversation: RoomConversationRef; currentUser: string | null; sessionGeneration: number; canLoad: boolean; draft: string; hasImageDraft?: boolean; onLeaveConfirmed: (conversation: ConversationRef) => void }
 
-export default function RoomMembersPanel({ conversation, currentUser, sessionGeneration, canLoad, draft, onLeaveConfirmed }: Props) {
+export default function RoomMembersPanel({ conversation, currentUser, sessionGeneration, canLoad, draft, hasImageDraft, onLeaveConfirmed }: Props) {
     const dispatch = useAppDispatch()
     const [open, setOpen] = useState(false)
     const [showLeave, setShowLeave] = useState(false)
@@ -55,8 +55,8 @@ export default function RoomMembersPanel({ conversation, currentUser, sessionGen
                 <LeaveRoom
                     room={room}
                     currentUser={currentUser}
-                    hasDraft={Boolean(draft.trim())}
-                    draftPreview={draft.trim().slice(0, 120)}
+                    hasDraft={Boolean(draft.trim() || hasImageDraft)}
+                    draftPreview={[draft.trim().slice(0, 120), hasImageDraft ? '[Ảnh nháp]' : ''].filter(Boolean).join(' ')}
                     onClose={() => setShowLeave(false)}
                     leaveRoom={leaveRoom}
                     onStatusChange={(_, status, failure) => {

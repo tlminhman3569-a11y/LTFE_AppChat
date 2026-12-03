@@ -119,8 +119,9 @@ const JoinRoom = load('features/rooms/JoinRoom.tsx', {
     './roomMockServices': { mockJoinRoom: async () => ({ status: 'error' }) },
     './roomRequestState': requestState,
     '../../store/hooks': { useAppSelector: selector => selector({ auth: { sessionGeneration: 3 } }) },
-    '../../store': { store: { getState: () => ({ auth: { sessionGeneration: 3 } }) } },
+    '../../store': { store: { getState: () => ({ auth: { sessionGeneration: 3, authStatus: 'authenticated' }, rooms: { byKey: {} } }) } },
     './leaveRoomRequestState': leaveState,
+    './roomImagePermission': load('features/rooms/roomImagePermission.ts', { '../../utils/conversationKey': { createConversationKey } }),
 })
 
 await check('Chỉ mở hoặc Hủy hộp Tham gia lại không gửi JOIN_ROOM', () => {

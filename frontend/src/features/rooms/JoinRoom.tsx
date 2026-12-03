@@ -8,7 +8,8 @@ import { getRoomRequest, sendRoomRequest, subscribeRoomRequests } from './roomRe
 import type { RoomRequestStatus } from './roomRequestState'
 import { useAppSelector } from '../../store/hooks'
 import { store } from '../../store'
-import { resetLeaveAfterJoin } from './leaveRoomRequestState'
+import { getLeaveRequest, resetLeaveAfterJoin } from './leaveRoomRequestState'
+import { getImageMembershipPermission } from './roomImagePermission'
 import './room-mobile.css'
 
 type RequestUpdate = {
@@ -85,6 +86,20 @@ export default function JoinRoom({
         const roomName = name.trim()
         if (!roomName) {
             setInputError('Vui lòng nhập tên phòng.')
+            return
+        }
+
+        const state = store.getState()
+        if (state.auth.sessionGeneration !== sessionGeneration) return
+        const conversation = { kind: 'room' as const, name: roomName }
+        const leaving = getLeaveRequest(sessionGeneration, roomName)
+        const existing = getImageMembershipPermission(state, conversation, sessionGeneration, leaving)
+        if (existing.allowed) {
+            setInputError('Bạn đã là thành viên hoặc chủ phòng này. Hãy mở phòng từ danh sách hội thoại.')
+            return
+        }
+        if (getImageMembershipPermission(state, conversation, sessionGeneration, leaving, true).allowed) {
+            setInputError('Đang xác minh lại quyền phòng sau khi kết nối lại. Hãy mở phòng để tải lại thông tin thành viên.')
             return
         }
 

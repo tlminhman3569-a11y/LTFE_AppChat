@@ -8,7 +8,8 @@ import { imageMimeTypes, maxImageBytes } from '../../types/media'
 import { createConversationKey } from '../../utils/conversationKey'
 import { createMessageId } from '../../utils/richMessage'
 import { serializeImageMessage } from '../../utils/imageMessage'
-import { getLeaveRequest } from '../rooms/leaveRoomRequestState'
+import { getLeaveRequest, subscribeLeaveRequests } from '../rooms/leaveRoomRequestState'
+import { getImageMembershipPermission, getImagePermission } from '../rooms/roomImagePermission'
 
 interface ImageDraft {
     file?: File
@@ -23,15 +24,8 @@ interface ImageDraft {
 }
 
 export function canSendImage(conversation: ConversationRef, sessionGeneration: number): boolean {
-    const { auth, rooms } = store.getState()
-    if (auth.authStatus !== 'authenticated' || auth.connectionStatus !== 'connected'
-        || auth.sessionGeneration !== sessionGeneration) return false
-    if (conversation.kind === 'people') return true
-    const room = rooms.byKey[createConversationKey(conversation)]
-    const leaving = getLeaveRequest(sessionGeneration, conversation.name)
-    return (room?.room.membership === 'member' || room?.room.membership === 'owner')
-        && !room.leaveRejected && leaving?.status !== 'pending'
-        && leaving?.status !== 'unknown' && leaving?.status !== 'success'
+    return getImagePermission(store.getState(), conversation, sessionGeneration,
+        conversation.kind === 'room' ? getLeaveRequest(sessionGeneration, conversation.name) : null).allowed
 }
 
 export function useImageDrafts(sessionGeneration: number) {
@@ -87,6 +81,20 @@ export function useImageDrafts(sessionGeneration: number) {
         const controller = new AbortController()
         const task = { ...draft, controller, uploading: true, error: '', notice: '' }
         save(key, task)
+        // Nếu mất quyền giữa upload, dừng tác vụ cũ ngay cả khi JOIN thành công
+        // trước khi upload trả về. Người dùng phải chủ động bấm gửi lại.
+        function stopIfBlocked() {
+            if (entries.current[key] !== task || controller.signal.aborted) return
+            const state = store.getState()
+            const leaving = conversation.kind === 'room' ? getLeaveRequest(sessionGeneration, conversation.name) : null
+            if (getImageMembershipPermission(state, conversation, sessionGeneration, leaving, true).allowed) return
+            controller.abort()
+            if (state.auth.sessionGeneration === sessionGeneration && state.auth.authStatus === 'authenticated') {
+                save(key, { ...task, uploading: false, error: 'Quyền gửi ảnh đã thay đổi. Ảnh nháp vẫn được giữ; không tự gửi lại.' })
+            }
+        }
+        const unsubscribeStore = store.subscribe(stopIfBlocked)
+        const unsubscribeLeave = subscribeLeaveRequests(stopIfBlocked)
         try {
             const result = task.uploaded ? { status: 'success' as const, data: task.uploaded }
                 : await uploadImage(task.file!, controller.signal)
@@ -111,8 +119,11 @@ export function useImageDrafts(sessionGeneration: number) {
             remove(conversation)
             save(key, { sessionGeneration, notice: 'Đã gửi yêu cầu gửi ảnh. Chưa xác nhận lưu trên máy chủ.' })
         } catch {
-            if (entries.current[key] === task) save(key, { ...task, uploading: false,
+            if (entries.current[key] === task && !controller.signal.aborted) save(key, { ...task, uploading: false,
                 error: 'Không gửi được ảnh. Ảnh nháp vẫn được giữ; không tự gửi lại.' })
+        } finally {
+            unsubscribeStore()
+            unsubscribeLeave()
         }
     }
 
