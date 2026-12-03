@@ -16,6 +16,7 @@ interface RoomEntry {
     leaveUncertain?: boolean
     leaveRejected?: string
     joinUnconfirmed?: boolean
+    membershipRevalidating?: boolean
 }
 
 interface RoomsState {
@@ -53,7 +54,15 @@ function mergeMetadata(state: RoomsState, data: RoomReadResult): void {
     }
 
     if (previous.membership !== 'left' && state.currentUser) {
-        if (room.ownerKnown && room.owner === state.currentUser) room.membership = 'owner'
+        if (entry.membershipRevalidating) {
+            if (data.ownerKnown && data.owner === state.currentUser) {
+                room.membership = 'owner'
+                entry.membershipRevalidating = false
+            } else if (data.membersKnown && data.members !== undefined && !entry.leaveUncertain && !entry.leaveRejected) {
+                room.membership = data.members.includes(state.currentUser) ? 'member' : 'unknown'
+                entry.membershipRevalidating = false
+            }
+        } else if (room.ownerKnown && room.owner === state.currentUser) room.membership = 'owner'
         else if (!entry.leaveUncertain && !entry.leaveRejected) {
             if (room.membersKnown && room.members?.includes(state.currentUser)) room.membership = 'member'
             else if (data.membersKnown || (data.ownerKnown && previous.membership === 'owner')) room.membership = 'unknown'
@@ -94,6 +103,7 @@ const roomsSlice = createSlice({
             const entry = roomEntry(state, payload.name)
             if (entry.room.membership !== 'left' && entry.room.membership !== 'owner') {
                 entry.room.membership = 'unknown'
+                entry.membershipRevalidating = false
                 entry.leaveUncertain = true
             }
         },
@@ -107,6 +117,7 @@ const roomsSlice = createSlice({
             if (state.sessionGeneration !== payload.sessionGeneration) return
             const entry = roomEntry(state, payload.name)
             entry.room.membership = 'left'
+            entry.membershipRevalidating = false
             entry.leaveUncertain = false
             entry.leaveRejected = undefined
         },
@@ -115,6 +126,7 @@ const roomsSlice = createSlice({
             entry.leaveUncertain = false
             entry.leaveRejected = undefined
             entry.joinUnconfirmed = false
+            entry.membershipRevalidating = false
             const previous = entry.room
             entry.room = {
                 ...previous,
@@ -138,7 +150,10 @@ const roomsSlice = createSlice({
             .addCase(sessionStarted, (state, action) => ({ ...resetState(state), currentUser: action.payload }))
             .addCase('auth/sessionReconnected', state => {
                 for (const entry of Object.values(state.byKey)) {
-                    if (entry.room.membership === 'member') entry.room.membership = 'unknown'
+                    if (entry.room.membership === 'member') {
+                        entry.room.membership = 'unknown'
+                        entry.membershipRevalidating = true
+                    }
                     entry.loadedAt = null
                 }
             })

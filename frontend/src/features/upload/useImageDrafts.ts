@@ -9,7 +9,7 @@ import { createConversationKey } from '../../utils/conversationKey'
 import { createMessageId } from '../../utils/richMessage'
 import { serializeImageMessage } from '../../utils/imageMessage'
 import { getLeaveRequest, subscribeLeaveRequests } from '../rooms/leaveRoomRequestState'
-import { getImagePermission } from '../rooms/roomImagePermission'
+import { getImageMembershipPermission, getImagePermission } from '../rooms/roomImagePermission'
 
 interface ImageDraft {
     file?: File
@@ -84,9 +84,12 @@ export function useImageDrafts(sessionGeneration: number) {
         // Nếu mất quyền giữa upload, dừng tác vụ cũ ngay cả khi JOIN thành công
         // trước khi upload trả về. Người dùng phải chủ động bấm gửi lại.
         function stopIfBlocked() {
-            if (entries.current[key] !== task || canSendImage(conversation, sessionGeneration)) return
+            if (entries.current[key] !== task || controller.signal.aborted) return
+            const state = store.getState()
+            const leaving = conversation.kind === 'room' ? getLeaveRequest(sessionGeneration, conversation.name) : null
+            if (getImageMembershipPermission(state, conversation, sessionGeneration, leaving, true).allowed) return
             controller.abort()
-            if (store.getState().auth.sessionGeneration === sessionGeneration) {
+            if (state.auth.sessionGeneration === sessionGeneration && state.auth.authStatus === 'authenticated') {
                 save(key, { ...task, uploading: false, error: 'Quyền gửi ảnh đã thay đổi. Ảnh nháp vẫn được giữ; không tự gửi lại.' })
             }
         }

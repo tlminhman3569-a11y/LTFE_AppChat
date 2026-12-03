@@ -41,7 +41,7 @@ const left = () => store.dispatch(rooms.roomLeft({ name: room.name, sessionGener
 const leaveStatus = status => leave.updateLeaveRequest(gen(), room.name, { status, message: status })
 const allowed = (conversation = room) => hookModule.canSendImage(conversation, gen())
 const draft = (conversation = room) => hook().get(conversation)
-const metadata = () => store.dispatch(fetchHistoryPage.fulfilled({ status: 'success', data: { room: { roomName: room.name, page: 1, messages: [], ownerKnown: false, membersKnown: true, members: ['A'], membership: 'member' } } }, 'test', { sessionGeneration: gen() }))
+const metadata = (members = ['A']) => store.dispatch(fetchHistoryPage.fulfilled({ status: 'success', data: { room: { roomName: room.name, page: 1, messages: [], ownerKnown: false, membersKnown: true, members, membership: 'member' } } }, 'test', { sessionGeneration: gen() }))
 function reset() {
     cleanup?.(); leave.clearLeaveRequests(); join.clearRoomRequests()
     store = toolkit.configureStore({ reducer: { auth: auth.default, rooms: rooms.default } })
@@ -114,13 +114,68 @@ await test('JOIN pending trong upload hủy tác vụ; JOIN success trước res
 await test('OUT pending trong upload hủy; unknown giữ nháp, không tự gửi', async () => { confirm(); hook().select(room,file); let finish; upload = () => new Promise(r => { finish = r }); const pending = hook().send(room); leaveStatus('pending'); leaveStatus('unknown'); finish(success); await pending; assert.equal(uploadCalls[0].signal.aborted,true); assert.equal(sendCalls.length,0); assert.equal(draft().file,file) })
 await test('OUT success chỉ xóa nháp phòng đó bằng callback; JOIN lại không tự gửi', async () => { confirm(); hook().select(room,file); hook().select(people,file); leaveStatus('pending'); leaveStatus('success'); left(); hook().remove(room); assert.equal(draft()?.file,undefined); assert.equal(draft(people).file,file); leave.resetLeaveAfterJoin(gen(),room.name); confirm(); assert.equal(allowed(),true); await hook().send(room); assert.equal(sendCalls.length,0) })
 await test('đổi hội thoại không làm đổi đích; phòng khác không khóa ảnh đang upload', async () => { confirm(); hook().select(room,file); let finish; upload = () => new Promise(r => { finish=r }); const pending=hook().send(room); block(other); hook().select(people,file); finish(success); await pending; assert.equal(sendCalls.length,1); assert.equal(sendCalls[0].conversation,room); assert.equal(draft(people).file,file) })
-await test('mất mạng rồi reconnect trong upload không tự gửi lại', async () => { confirm(); hook().select(room,file); let finish; upload=()=>new Promise(r=>{finish=r}); const pending=hook().send(room); store.dispatch(auth.connectionStatusChanged('disconnected')); store.dispatch(auth.sessionReconnected()); metadata(); finish(success); await pending; assert.equal(sendCalls.length,0); assert.equal(draft().file,file) })
-await test('đổi phiên khóa callback cũ, bỏ qua action JOIN phiên cũ', async () => { confirm(); const old=gen(); hook().select(room,file); let finish; upload=()=>new Promise(r=>{finish=r}); const pending=hook().send(room); store.dispatch(auth.sessionStarted('B')); store.dispatch(rooms.roomJoinUnconfirmed({name:room.name,sessionGeneration:old})); finish(success); await pending; assert.equal(sendCalls.length,0); assert.equal(hookModule.canSendImage(people,old),false); assert.equal(store.getState().rooms.byKey[keys.createConversationKey(room)],undefined) })
+await test('mất mạng khi HTTP đang chạy: không abort, giữ URL nếu xong offline, retry không upload lại', async () => {
+    for (const conversation of [room, people]) {
+        confirm(); hook().select(conversation,file); const id = draft(conversation).clientMessageId
+        let finish; upload=()=>new Promise(r=>{finish=r}); const pending=hook().send(conversation); const call=uploadCalls.at(-1)
+        const sentBefore=sendCalls.length; const uploadedBefore=uploadCalls.length
+        store.dispatch(auth.connectionStatusChanged('disconnected')); assert.equal(allowed(conversation),false); assert.equal(call.signal.aborted,false)
+        finish(success); await pending; assert.equal(sendCalls.length,sentBefore); assert.equal(draft(conversation).file,file); assert.equal(draft(conversation).uploaded,image); assert.doesNotMatch(draft(conversation).error,/Quyền gửi ảnh đã thay đổi/)
+        store.dispatch(auth.sessionReconnected()); metadata(); assert.equal(sendCalls.length,sentBefore); assert.equal(allowed(conversation),true)
+        await hook().send(conversation); assert.equal(uploadCalls.length,uploadedBefore); assert.equal(sendCalls.length,sentBefore+1); assert.equal(encoding.parseImageMessage(sendCalls.at(-1).mes).clientMessageId,id)
+    }
+})
+await test('đổi phiên khóa callback cũ, bỏ qua action JOIN phiên cũ', async () => { confirm(); const old=gen(); hook().select(room,file); let finish; upload=()=>new Promise(r=>{finish=r}); const pending=hook().send(room); store.dispatch(auth.sessionStarted('B')); assert.equal(uploadCalls[0].signal.aborted,true); store.dispatch(rooms.roomJoinUnconfirmed({name:room.name,sessionGeneration:old})); finish(success); await pending; assert.equal(sendCalls.length,0); assert.equal(hookModule.canSendImage(people,old),false); assert.equal(store.getState().rooms.byKey[keys.createConversationKey(room)],undefined) })
 await test('UI ImagePicker khóa cả chọn và gửi nhưng vẫn có nút bỏ ảnh', () => {
     const Picker=load('features/upload/ImagePicker.tsx', {'react/jsx-runtime':jsxRuntime}).default
     const tree=Picker({file,previewUrl:'blob:test',canSend:false,blockedReason:'JOIN pending',onSelect(){},onRemove(){},onSend(){}})
     const nodes=findNodes(tree)
     assert.equal(nodes.find(n=>n.type==='input').props.disabled,true); assert.equal(nodes.find(n=>n.type==='button'&&n.props.children==='Gửi ảnh').props.disabled,true); assert.equal(nodes.find(n=>n.type==='button'&&n.props.children==='Bỏ ảnh').props.disabled,undefined)
 })
+
+await test('reconnect cùng phiên trước khi upload xong: không abort, gửi đúng một lần khi quyền hợp lệ', async () => {
+    for (const conversation of [room, people]) {
+        confirm(); hook().select(conversation,file); let finish; upload=()=>new Promise(r=>{finish=r}); const pending=hook().send(conversation); const call=uploadCalls.at(-1); const sentBefore=sendCalls.length
+        store.dispatch(auth.connectionStatusChanged('reconnecting')); assert.equal(call.signal.aborted,false)
+        store.dispatch(auth.sessionReconnected()); assert.equal(call.signal.aborted,false)
+        if(conversation.kind==='room') { assert.equal(allowed(),false); metadata() }
+        assert.equal(allowed(conversation),true); assert.equal(call.signal.aborted,false); finish(success); await pending; assert.equal(sendCalls.length,sentBefore+1)
+    }
+})
+await test('HTTP xong khi phòng đang xác minh: giữ URL và không tự gửi khi metadata về', async () => {
+    confirm(); hook().select(room,file); let finish; upload=()=>new Promise(r=>{finish=r}); const pending=hook().send(room)
+    store.dispatch(auth.sessionReconnected()); assert.equal(uploadCalls[0].signal.aborted,false); assert.equal(allowed(),false)
+    finish(success); await pending; assert.equal(draft().uploaded,image); assert.equal(sendCalls.length,0)
+    metadata(); assert.equal(sendCalls.length,0); await hook().send(room); assert.equal(uploadCalls.length,1); assert.equal(sendCalls.length,1)
+})
+await test('metadata mới xác nhận không còn thành viên: abort ngay, không gửi response trễ', async () => {
+    confirm(); hook().select(room,file); let finish; upload=()=>new Promise(r=>{finish=r}); const pending=hook().send(room)
+    store.dispatch(auth.sessionReconnected()); assert.equal(uploadCalls[0].signal.aborted,false); metadata(['B']); assert.equal(uploadCalls[0].signal.aborted,true)
+    finish(success); await pending; assert.equal(sendCalls.length,0); assert.equal(draft().file,file)
+})
+await test('metadata chỉ có owner không tái cấp quyền từ danh sách thành viên cũ sau reconnect', () => {
+    confirm(); metadata(); store.dispatch(auth.sessionReconnected())
+    store.dispatch(fetchHistoryPage.fulfilled({status:'success',data:{room:{roomName:room.name,page:1,messages:[],ownerKnown:true,owner:'B',membersKnown:false,membership:'unknown'}}},'partial',{sessionGeneration:gen()}))
+    assert.equal(allowed(),false); metadata(); assert.equal(allowed(),true)
+})
+await test('OUT bị từ chối hoặc LEFT khi upload: abort, không gửi lại sau khi JOIN thành công', async () => {
+    for (const lose of [() => store.dispatch(rooms.roomLeaveRejected({name:room.name,sessionGeneration:gen(),message:'rejected'})), left]) {
+        confirm(); hook().select(room,file); let finish; upload=()=>new Promise(r=>{finish=r}); const pending=hook().send(room); lose(); assert.equal(uploadCalls.at(-1).signal.aborted,true); confirm(); finish(success); await pending; assert.equal(sendCalls.length,0); assert.equal(draft().file,file)
+    }
+})
+await test('JoinRoom: chặn JOIN lặp khi member/owner hợp lệ, không khóa quyền hoặc abort upload; cho phép JOIN phục hồi sau OUT lỗi', async () => {
+    const JoinRoom=load('features/rooms/JoinRoom.tsx', {
+        react:{useEffect:fn=>fn(),useRef:initial=>({current:initial}),useState:initial=>[initial,()=>{}],useSyncExternalStore:(_,get)=>get()}, 'react/jsx-runtime':jsxRuntime,
+        './roomMockServices':{}, './roomRequestState':join, './leaveRoomRequestState':leave, './roomImagePermission':permission, './room-mobile.css':{},
+        '../../store/hooks':{useAppSelector:selector=>selector(store.getState())}, '../../store':{store},
+    }).default
+    let calls=0, updates=0
+    const submit=()=>findNodes(JoinRoom({initialName:room.name,onClose(){},joinRoom:async()=>{calls++;return {status:'success',data:roomData(room)}},onRequestChange:update=>{updates++;if(update.status!=='success')block()},onJoined:()=>confirm()})).find(n=>n.type==='form').props.onSubmit({preventDefault(){}})
+    for (const membership of ['member','owner']) { confirm(room,membership); await submit(); assert.equal(calls,0); assert.equal(updates,0); assert.equal(allowed(),true) }
+    confirm(); hook().select(room,file); let finish; upload=()=>new Promise(r=>{finish=r}); const pending=hook().send(room); await submit(); assert.equal(uploadCalls[0].signal.aborted,false); assert.equal(calls,0); finish(success); await pending; assert.equal(sendCalls.length,1)
+    store.dispatch(auth.sessionReconnected()); await submit(); assert.equal(calls,0); assert.equal(allowed(),false); metadata(); assert.equal(allowed(),true)
+    store.dispatch(rooms.roomLeaveRejected({name:room.name,sessionGeneration:gen(),message:'rejected'})); await submit(); assert.equal(calls,1); assert.equal(allowed(),true)
+})
+
 console.log(`CV62: ${passed}/${index} PASS; ${failed} FAIL. Mock only; no live API/UI.`)
 if (failed) process.exitCode = 1
