@@ -6,6 +6,7 @@ type Props = MemberListProps & {
     loadedAt?: string
     onRequestLeave?: (conversation: RoomConversationRef) => void
     leaveRejection?: string
+    membershipConflict?: boolean
 }
 
 const buttonStyle: CSSProperties = {
@@ -18,7 +19,7 @@ const buttonStyle: CSSProperties = {
 }
 
 export default function MemberList({
-                                       room, currentUser, loading, error, onRefresh, onClose, loadedAt, onRequestLeave, leaveRejection,
+                                       room, currentUser, loading, error, onRefresh, onClose, loadedAt, onRequestLeave, leaveRejection, membershipConflict,
                                    }: Props) {
     const conversation: RoomConversationRef = { kind: 'room', name: room.name }
     const members = room.membersKnown && Array.isArray(room.members) ? room.members : null
@@ -59,9 +60,17 @@ export default function MemberList({
             {!room.ownerKnown && <p>Chưa xác định được chủ phòng.</p>}
             <p role="status">Quyền phòng: {leaveRejection
                 ? 'Cần xác minh (OUT_ROOM đã bị từ chối)'
-                : room.membership === 'member' ? 'Thành viên (theo dữ liệu đã xác nhận trước đó)'
-                    : room.membership === 'owner' ? 'Chủ phòng'
-                        : room.membership === 'left' ? 'Đã rời phòng' : 'Chưa xác định'}</p>
+                : membershipConflict ? 'Chưa xác minh (dữ liệu thành viên không khớp)'
+                    : room.membership === 'member' ? 'Thành viên (theo dữ liệu đã xác nhận trước đó)'
+                        : room.membership === 'owner' ? 'Chủ phòng'
+                            : room.membership === 'left' ? 'Đã rời phòng' : 'Chưa xác định'}</p>
+            {membershipConflict && (
+                <p role="alert" style={{ color: '#b42318' }}>
+                    Thông tin thành viên từ máy chủ chưa khớp tài khoản sau khi tham gia phòng.
+                    Quyền gửi ảnh vẫn bị khóa. Bấm Làm mới để đối chiếu; nếu vẫn không khớp,
+                    báo người phụ trách API. Hệ thống không tự tham gia lại.
+                </p>
+            )}
             {leaveRejection && (
                 <p role="alert" style={{ color: '#b42318' }}>
                     Máy chủ từ chối OUT_ROOM: {leaveRejection}. Danh sách bên dưới lấy từ GET_ROOM_CHAT_MES,
@@ -96,7 +105,7 @@ export default function MemberList({
                         const role = owner ? 'Chủ phòng' : 'Thành viên'
                         const displayedRole = me && room.membership === 'left'
                             ? 'Bạn · Đã rời phòng (danh sách có thể cũ)'
-                            : me && leaveRejection
+                            : me && (leaveRejection || membershipConflict)
                                 ? 'Bạn · Có trong danh sách, quyền chưa xác minh'
                                 : me ? `Bạn · ${role}` : role
 

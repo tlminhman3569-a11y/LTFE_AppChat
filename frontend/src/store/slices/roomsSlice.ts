@@ -17,6 +17,8 @@ interface RoomEntry {
     leaveRejected?: string
     joinUnconfirmed?: boolean
     membershipRevalidating?: boolean
+    // A confirmed JOIN/member conflicts with an explicit server member list.
+    membershipConflict?: boolean
 }
 
 interface RoomsState {
@@ -54,7 +56,24 @@ function mergeMetadata(state: RoomsState, data: RoomReadResult): void {
     }
 
     if (previous.membership !== 'left' && state.currentUser) {
-        if (entry.membershipRevalidating) {
+        const ownerConfirmed = data.ownerKnown && data.owner === state.currentUser
+        const memberConfirmed = data.membersKnown && data.members?.includes(state.currentUser)
+        const memberMissing = data.membersKnown && data.members !== undefined && !memberConfirmed
+        // An explicit negative list after JOIN is not equivalent to missing metadata.
+        // Do not clear a known contradiction using cached data or a repeated JOIN ACK.
+        if ((previous.membership === 'member' || entry.membershipRevalidating || entry.membershipConflict)
+            && memberMissing && !ownerConfirmed && !(room.ownerKnown && room.owner === state.currentUser)) {
+            entry.membershipConflict = true
+            entry.membershipRevalidating = false
+        }
+        if (entry.membershipConflict) {
+            if (data.page === 1 && !entry.joinUnconfirmed && !entry.leaveUncertain && !entry.leaveRejected
+                && (ownerConfirmed || memberConfirmed)) {
+                room.membership = ownerConfirmed ? 'owner' : 'member'
+                entry.membershipConflict = false
+                entry.membershipRevalidating = false
+            } else room.membership = 'unknown'
+        } else if (entry.membershipRevalidating) {
             if (data.ownerKnown && data.owner === state.currentUser) {
                 room.membership = 'owner'
                 entry.membershipRevalidating = false
@@ -117,6 +136,7 @@ const roomsSlice = createSlice({
             if (state.sessionGeneration !== payload.sessionGeneration) return
             const entry = roomEntry(state, payload.name)
             entry.room.membership = 'left'
+            entry.membershipConflict = false
             entry.membershipRevalidating = false
             entry.leaveUncertain = false
             entry.leaveRejected = undefined
@@ -128,6 +148,13 @@ const roomsSlice = createSlice({
             entry.joinUnconfirmed = false
             entry.membershipRevalidating = false
             const previous = entry.room
+            // A JOIN response may itself contain a contradictory list. Keep the
+            // literal list; never insert the logged-in user into it.
+            if (payload.membership === 'member' && state.currentUser && payload.membersKnown
+                && payload.members !== undefined && !payload.members.includes(state.currentUser)
+                && !(payload.ownerKnown && payload.owner === state.currentUser)) {
+                entry.membershipConflict = true
+            }
             entry.room = {
                 ...previous,
                 ...payload,
@@ -135,7 +162,7 @@ const roomsSlice = createSlice({
                 ownerKnown: payload.ownerKnown || previous.ownerKnown,
                 members: payload.membersKnown ? payload.members : previous.members,
                 membersKnown: payload.membersKnown || previous.membersKnown,
-                membership: payload.membership,
+                membership: entry.membershipConflict ? 'unknown' : payload.membership,
             }
             if (payload.membersKnown) {
                 entry.loadedAt = new Date().toISOString()
