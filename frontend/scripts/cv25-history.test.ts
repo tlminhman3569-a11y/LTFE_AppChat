@@ -2,10 +2,11 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { loadHistory } from '../src/services/chatApi'
 import { store } from '../src/store'
 import { connectionStatusChanged, sessionCleared, sessionReconnected, sessionStarted } from '../src/store/slices/authSlice'
-import { fetchHistoryPage } from '../src/store/slices/messagesSlice'
+import { fetchHistoryPage, messageReceived } from '../src/store/slices/messagesSlice'
 import type { ConversationRef } from '../src/types/api'
 import type { Message } from '../src/types/message'
 import { createConversationKey } from '../src/utils/conversationKey'
+import { serializeRichMessage } from '../src/utils/richMessage'
 
 vi.mock('../src/services/chatApi', () => ({ loadHistory: vi.fn() }))
 
@@ -94,6 +95,45 @@ it('đảo theo thứ tự máy chủ khi tin cùng giây hoặc thiếu thời 
     ]))
     await fetchPage(people, 1)
     expect(history(people)?.messages.map(item => item.id)).toEqual([2, 3, 4])
+})
+
+it('gộp realtime thiếu ID với bản lưu theo mã tin, giữ tin khác mã và ID khác nhau', async () => {
+    const encoded = (id: string, text: string) => {
+        const result = serializeRichMessage({ version: 1, clientMessageId: id.repeat(32),
+            runs: [{ text, bold: false, italic: false, size: 16 }] })
+        if (result.status !== 'success') throw new Error('Không tạo được tin thử')
+        return result.data
+    }
+    const first = { kind: 'people' as const, name: 'demo', to: 'current', mes: encoded('a', 'Ảnh/tin A') }
+    const second = { kind: 'people' as const, name: 'demo', to: 'current', mes: encoded('b', 'Tin B') }
+    // R2: realtime chưa có ID đến sau khi trang đầu đã tải.
+    read.mockResolvedValueOnce(success(people, 1, [{ ...first, id: 1 }]))
+    await fetchPage(people, 1)
+    store.dispatch(messageReceived({ conversation: people, message: first, viewed: true }))
+    expect(history(people)?.messages).toHaveLength(1)
+    expect(history(people)?.messages[0].id).toBe(1)
+
+    // R3: tin realtime thiếu ID đã được chèn sau trang 1; trang cũ cập nhật nó với ID.
+    store.dispatch(sessionCleared({})); store.dispatch(sessionStarted('current'))
+    store.dispatch(connectionStatusChanged('connected'))
+    read.mockResolvedValueOnce(success(people, 1, [message(90)]))
+    await fetchPage(people, 1)
+    store.dispatch(messageReceived({ conversation: people, message: first, viewed: true }))
+    expect(history(people)?.messages).toHaveLength(2)
+    read.mockResolvedValueOnce(success(people, 2, [{ ...first, id: 11 }]))
+    await fetchPage(people, 2)
+    expect(history(people)?.messages).toHaveLength(2)
+    expect(history(people)?.messages.map(item => item.id)).toEqual([90, 11])
+
+    // R4: cùng mã nhưng hai ID rõ ràng khác nhau được giữ như hai tin.
+    read.mockResolvedValueOnce(success(people, 3, [{ ...first, id: 12 }]))
+    await fetchPage(people, 3)
+    expect(history(people)?.messages.filter(item => item.mes === first.mes)).toHaveLength(2)
+
+    // R5: khác mã, dù cùng URL/nội dung hiển thị, không bị gộp.
+    store.dispatch(messageReceived({ conversation: people, message: second, viewed: true }))
+    expect(history(people)?.messages.filter(item => item.mes === second.mes)).toHaveLength(1)
+    expect(history(people)?.messages).toHaveLength(4)
 })
 
 it('cho tải lại trang đầu sau reconnect và giữ lịch sử đã có', async () => {
