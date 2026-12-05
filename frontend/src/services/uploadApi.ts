@@ -53,9 +53,9 @@ export async function uploadImage(file: File, signal?: AbortSignal): Promise<Upl
         return { status: 'error', error: { kind: 'parse', message: 'Cloudinary chưa trả về URL ảnh dùng được' } }
     }
 
-    if (typeof image.bytes !== 'number' || image.bytes <= 0 || image.bytes > maxImageBytes
-        || typeof image.width !== 'number' || image.width <= 0
-        || typeof image.height !== 'number' || image.height <= 0) {
+    if (!Number.isFinite(image.bytes) || image.bytes <= 0 || image.bytes > maxImageBytes
+        || !Number.isFinite(image.width) || image.width <= 0
+        || !Number.isFinite(image.height) || image.height <= 0) {
         return { status: 'error', error: { kind: 'parse', message: 'Thiếu thông tin dung lượng hoặc kích thước ảnh' } }
     }
 
