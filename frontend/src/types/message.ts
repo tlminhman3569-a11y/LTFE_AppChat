@@ -34,6 +34,7 @@ export interface Message {
     createAt?: string
     clientMessageId?: string
     deliveryStatus?: 'saved'
+    source?: 'realtime'
 }
 
 export interface OutgoingMessage extends Message {

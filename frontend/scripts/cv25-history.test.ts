@@ -136,6 +136,37 @@ it('gộp realtime thiếu ID với bản lưu theo mã tin, giữ tin khác mã
     expect(history(people)?.messages).toHaveLength(4)
 })
 
+it('gộp ID realtime khác ID lịch sử theo mã tin, nhưng giữ các bản lưu khác ID', async () => {
+    const encoded = serializeRichMessage({ version: 1, clientMessageId: 'd'.repeat(32),
+        runs: [{ text: 'Probe khác ID', bold: false, italic: false, size: 16 }] })
+    if (encoded.status !== 'success') throw new Error('Không tạo được tin thử')
+    const live: Message = { id: 401, kind: 'people', name: 'demo', to: 'current', mes: encoded.data }
+    const saved = { ...live, id: 902 }
+
+    // Realtime đến sau khi đã tải trang: dùng bản lịch sử, không thêm bubble thứ hai.
+    read.mockResolvedValueOnce(success(people, 1, [saved]))
+    await fetchPage(people, 1)
+    store.dispatch(messageReceived({ conversation: people, message: live, viewed: true }))
+    expect(history(people)?.messages).toHaveLength(1)
+    expect(history(people)?.messages[0].id).toBe(902)
+
+    // Realtime đến trước trang có bản lưu: thay đúng bubble realtime bằng bản có ID lịch sử.
+    store.dispatch(sessionCleared({})); store.dispatch(sessionStarted('current'))
+    store.dispatch(connectionStatusChanged('connected'))
+    read.mockResolvedValueOnce(success(people, 1, [message(100)]))
+    await fetchPage(people, 1)
+    store.dispatch(messageReceived({ conversation: people, message: live, viewed: true }))
+    read.mockResolvedValueOnce(success(people, 2, [saved]))
+    await fetchPage(people, 2)
+    expect(history(people)?.messages).toHaveLength(2)
+    expect(history(people)?.messages.map(item => item.id)).toEqual([100, 902])
+
+    // Hai bản ghi lịch sử cùng mã nhưng ID máy chủ khác nhau vẫn là hai tin.
+    read.mockResolvedValueOnce(success(people, 3, [{ ...saved, id: 903 }]))
+    await fetchPage(people, 3)
+    expect(history(people)?.messages.filter(item => item.mes === saved.mes)).toHaveLength(2)
+})
+
 it('cho tải lại trang đầu sau reconnect và giữ lịch sử đã có', async () => {
     read.mockResolvedValueOnce(success(room, 1, [{ ...message(2), kind: 'room' }]))
     await fetchPage(room, 1)
