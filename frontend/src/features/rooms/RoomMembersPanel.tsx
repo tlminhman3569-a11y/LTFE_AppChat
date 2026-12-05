@@ -46,6 +46,7 @@ export default function RoomMembersPanel({ conversation, currentUser, sessionGen
                             onClose={() => setOpen(false)}
                             loadedAt={loadedAt}
                             leaveRejection={entry?.leaveRejected}
+                            membershipConflict={entry?.membershipConflict}
                             onRequestLeave={() => setShowLeave(true)}
                         />
                     </div>

@@ -21,6 +21,7 @@ export function getImageMembershipPermission(
         return deny('Đã rời phòng. Cần tham gia lại thành công để gửi ảnh.')
     if (entry?.joinUnconfirmed) return deny('Chưa có xác nhận tham gia phòng thành công. Không thể gửi ảnh.')
     if (entry?.leaveRejected) return deny('Quyền phòng cần xác minh sau khi máy chủ từ chối rời phòng.')
+    if (entry?.membershipConflict) return deny('Thông tin thành viên từ máy chủ chưa khớp tài khoản đã xác nhận trước đó. Hãy mở Thành viên và Làm mới để xác minh quyền gửi ảnh.')
     if (allowRevalidating && entry?.membershipRevalidating && entry.room.membership === 'unknown')
         return { allowed: true, reason: '' }
     if (entry?.room.membership !== 'member' && entry?.room.membership !== 'owner')
