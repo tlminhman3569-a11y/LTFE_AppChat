@@ -33,7 +33,13 @@ const success = { status: 'success', data: image }
 const roomData = (conversation, membership = 'member') => ({ name: conversation.name, membership, ownerKnown: false, membersKnown: false })
 let store, state, ref, cleanup, hook, sendCalls, uploadCalls, upload, id = 0
 const fakeReact = { useRef: initial => ref ??= { current: initial }, useState: initial => [state ??= initial, value => { state = value }], useEffect: effect => { cleanup ??= effect() } }
-const hookModule = load('features/upload/useImageDrafts.ts', { react: fakeReact, '../../store': { store: { getState: () => store.getState(), subscribe: cb => store.subscribe(cb) } }, '../../services/uploadApi': { uploadImage: (f, signal) => { uploadCalls.push({ f, signal }); return upload() } }, '../../services/chatApi': { sendText: (conversation, mes) => sendCalls.push({ conversation, mes }) }, '../../types/media': media, '../../utils/conversationKey': keys, '../../utils/richMessage': { createMessageId: () => (++id).toString(16).padStart(32, '0') }, '../../utils/imageMessage': encoding, '../rooms/leaveRoomRequestState': leave, '../rooms/roomImagePermission': permission })
+const uploadAdapter = { uploadImage: (f, signal) => { uploadCalls.push({ f, signal }); return upload() } }
+const uploadTasks = load('features/upload/uploadTask.ts', { '../../services/uploadApi': uploadAdapter })
+const sessionUploads = load('features/upload/sessionUploadTask.ts', {
+    '../../store': { store: { getState: () => store.getState(), subscribe: cb => store.subscribe(cb) } },
+    './uploadTask': uploadTasks,
+})
+const hookModule = load('features/upload/useImageDrafts.ts', { react: fakeReact, '../../store': { store: { getState: () => store.getState(), subscribe: cb => store.subscribe(cb) } }, './sessionUploadTask': sessionUploads, '../../services/chatApi': { sendText: (conversation, mes) => sendCalls.push({ conversation, mes }) }, '../../types/media': media, '../../utils/conversationKey': keys, '../../utils/richMessage': { createMessageId: () => (++id).toString(16).padStart(32, '0') }, '../../utils/imageMessage': encoding, '../rooms/leaveRoomRequestState': leave, '../rooms/roomImagePermission': permission })
 const gen = () => store.getState().auth.sessionGeneration
 const confirm = (conversation = room, membership = 'member') => store.dispatch(rooms.roomConfirmed(roomData(conversation, membership)))
 const block = (conversation = room) => store.dispatch(rooms.roomJoinUnconfirmed({ name: conversation.name, sessionGeneration: gen() }))
