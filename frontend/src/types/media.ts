@@ -30,7 +30,7 @@ export type UploadResult =
     | {
         status: 'error'
         error: {
-            kind: 'config' | 'validation' | 'http' | 'network' | 'parse' | 'aborted'
+            kind: 'config' | 'validation' | 'http' | 'network' | 'parse' | 'aborted' | 'timeout'
             message: string
             statusCode?: number
         }

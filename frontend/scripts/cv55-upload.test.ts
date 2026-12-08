@@ -251,7 +251,7 @@ describe('uploadImage', () => {
         controller.abort()
         const res = await pending
 
-        expect(reqSpy.mock.calls[0][1]?.signal).toBe(controller.signal)
+        expect(reqSpy.mock.calls[0][1]?.signal?.aborted).toBe(true)
         expect(res).toMatchObject({ status: 'error', error: { kind: 'aborted' } })
     })
 

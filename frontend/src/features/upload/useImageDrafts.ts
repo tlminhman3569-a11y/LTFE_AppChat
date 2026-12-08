@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { store } from '../../store'
-import { uploadImage } from '../../services/uploadApi'
+import { createSessionUploadTask } from './sessionUploadTask'
 import { sendText } from '../../services/chatApi'
 import type { ConversationKey, ConversationRef } from '../../types/api'
 import type { UploadedImage } from '../../types/media'
@@ -16,7 +16,7 @@ interface ImageDraft {
     previewUrl?: string
     clientMessageId?: string
     uploaded?: UploadedImage
-    controller?: AbortController
+    uploadTask?: ReturnType<typeof createSessionUploadTask>
     uploading?: boolean
     notice?: string
     error?: string
@@ -40,14 +40,14 @@ export function useImageDrafts(sessionGeneration: number) {
     function remove(conversation: ConversationRef) {
         const key = createConversationKey(conversation)
         const draft = entries.current[key]
-        draft?.controller?.abort()
+        draft?.uploadTask?.dispose()
         if (draft?.previewUrl) URL.revokeObjectURL(draft.previewUrl)
         save(key, { sessionGeneration })
     }
 
     useEffect(() => () => {
         for (const draft of Object.values(entries.current)) {
-            draft?.controller?.abort()
+            draft?.uploadTask?.dispose()
             if (draft?.previewUrl) URL.revokeObjectURL(draft.previewUrl)
         }
         entries.current = {}
@@ -78,17 +78,21 @@ export function useImageDrafts(sessionGeneration: number) {
         const key = createConversationKey(conversation)
         const draft = entries.current[key]
         if (!draft?.file || draft.uploading || !canSendImage(conversation, sessionGeneration)) return
-        const controller = new AbortController()
-        const task = { ...draft, controller, uploading: true, error: '', notice: '' }
+        const uploadTask = createSessionUploadTask()
+        if (!uploadTask.isCurrent()) {
+            uploadTask.dispose()
+            return
+        }
+        const task = { ...draft, uploadTask, uploading: true, error: '', notice: '' }
         save(key, task)
         // Nếu mất quyền giữa upload, dừng tác vụ cũ ngay cả khi JOIN thành công
         // trước khi upload trả về. Người dùng phải chủ động bấm gửi lại.
         function stopIfBlocked() {
-            if (entries.current[key] !== task || controller.signal.aborted) return
+            if (entries.current[key] !== task || !uploadTask.isCurrent()) return
             const state = store.getState()
             const leaving = conversation.kind === 'room' ? getLeaveRequest(sessionGeneration, conversation.name) : null
             if (getImageMembershipPermission(state, conversation, sessionGeneration, leaving, true).allowed) return
-            controller.abort()
+            uploadTask.dispose()
             if (state.auth.sessionGeneration === sessionGeneration && state.auth.authStatus === 'authenticated') {
                 save(key, { ...task, uploading: false, error: 'Quyền gửi ảnh đã thay đổi. Ảnh nháp vẫn được giữ; không tự gửi lại.' })
             }
@@ -97,9 +101,10 @@ export function useImageDrafts(sessionGeneration: number) {
         const unsubscribeLeave = subscribeLeaveRequests(stopIfBlocked)
         try {
             const result = task.uploaded ? { status: 'success' as const, data: task.uploaded }
-                : await uploadImage(task.file!, controller.signal)
+                : await uploadTask.start(task.file!, conversation)
             // Bỏ kết quả của ảnh đã bỏ/thay hoặc tài khoản đã đổi; không đổi đích sang chat đang mở.
-            if (entries.current[key] !== task || controller.signal.aborted) return
+            if (entries.current[key] !== task || !uploadTask.isCurrent()) return
+            if (!result) return
             if (result.status !== 'success') {
                 save(key, { ...task, uploading: false, error: result.error.message })
                 return
@@ -119,9 +124,10 @@ export function useImageDrafts(sessionGeneration: number) {
             remove(conversation)
             save(key, { sessionGeneration, notice: 'Đã gửi yêu cầu gửi ảnh. Chưa xác nhận lưu trên máy chủ.' })
         } catch {
-            if (entries.current[key] === task && !controller.signal.aborted) save(key, { ...task, uploading: false,
+            if (entries.current[key] === task && uploadTask.isCurrent()) save(key, { ...task, uploading: false,
                 error: 'Không gửi được ảnh. Ảnh nháp vẫn được giữ; không tự gửi lại.' })
         } finally {
+            uploadTask.dispose()
             unsubscribeStore()
             unsubscribeLeave()
         }
@@ -136,7 +142,7 @@ export function useImageDrafts(sessionGeneration: number) {
         cancelUploads: () => {
             for (const [key, draft] of Object.entries(entries.current)) {
                 if (!draft?.uploading) continue
-                draft.controller?.abort()
+                draft.uploadTask?.dispose()
                 save(key as ConversationKey, { ...draft, uploading: false, error: 'Đã dừng upload. Ảnh nháp vẫn được giữ.' })
             }
         },

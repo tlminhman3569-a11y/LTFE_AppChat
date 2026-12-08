@@ -38,12 +38,33 @@ export async function uploadImage(file: File, signal?: AbortSignal): Promise<Upl
     body.append('upload_preset', preset)
 
     const url = `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`
-    const res = await fetchJson<CloudinaryImage>(url, {
-        method: 'POST',
-        body,
-        signal,
-        credentials: 'omit',
-    })
+    const controller = new AbortController()
+    const cancel = () => controller.abort(signal?.reason)
+    signal?.addEventListener('abort', cancel, { once: true })
+    let timedOut = false
+    const timer = setTimeout(() => {
+        timedOut = true
+        controller.abort()
+    }, 30_000)
+
+    let res
+    try {
+        res = await fetchJson<CloudinaryImage>(url, {
+            method: 'POST',
+            body,
+            signal: controller.signal,
+            credentials: 'omit',
+        })
+    } finally {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', cancel)
+    }
+    if (timedOut && !signal?.aborted) {
+        return {
+            status: 'error',
+            error: { kind: 'timeout', message: 'Upload quá 30 giây, ảnh nháp vẫn được giữ. Kiểm tra mạng rồi thử lại' },
+        }
+    }
     if (res.status === 'error') return res
 
     const image = res.data
