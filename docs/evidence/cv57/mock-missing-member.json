@@ -1,0 +1,81 @@
+{
+  "schemaVersion": 1,
+  "mode": "MOCK_API_ONLY",
+  "createdAt": "2026-12-07T13:30:42.138Z",
+  "ui": "NOT_RUN",
+  "result": "BLOCKED",
+  "steps": [
+    {
+      "id": "CV57-01-login",
+      "status": "PASS"
+    },
+    {
+      "id": "CV57-02-invalid-file",
+      "status": "PASS"
+    },
+    {
+      "id": "CV57-03-private-A-B-write-attempt",
+      "status": "ATTEMPTED",
+      "count": 1,
+      "destinationKind": "people"
+    },
+    {
+      "id": "CV57-03-private-A-B",
+      "status": "PASS",
+      "upload": true,
+      "publicUrlRead": "NOT_RUN",
+      "mime": "image/png",
+      "payloadBytes": 249,
+      "realtime": true,
+      "senderHistory": true,
+      "receiverHistory": true
+    },
+    {
+      "id": "CV57-04-private-B-A-write-attempt",
+      "status": "ATTEMPTED",
+      "count": 1,
+      "destinationKind": "people"
+    },
+    {
+      "id": "CV57-04-private-B-A",
+      "status": "PASS",
+      "upload": true,
+      "publicUrlRead": "NOT_RUN",
+      "mime": "image/jpeg",
+      "payloadBytes": 250,
+      "realtime": true,
+      "senderHistory": true,
+      "receiverHistory": true
+    },
+    {
+      "id": "CV57-05-create-join",
+      "status": "PASS"
+    },
+    {
+      "id": "CV57-06-membership-A",
+      "status": "BLOCKED",
+      "readStatus": "success",
+      "ownerIsA": true,
+      "membersKnown": true,
+      "hasB": false,
+      "permission": true
+    },
+    {
+      "id": "CV57-06-membership-B",
+      "status": "BLOCKED",
+      "readStatus": "success",
+      "ownerIsA": true,
+      "membersKnown": true,
+      "hasB": false,
+      "permission": false
+    },
+    {
+      "id": "CV57-06-membership",
+      "status": "BLOCKED"
+    }
+  ],
+  "diagnosis": "ROOM_METADATA_OR_PERMISSION_UNCONFIRMED",
+  "stoppedAt": "CV57-06-membership",
+  "finishedAt": "2026-12-07T13:30:42.739Z",
+  "mockHttpCalls": 2
+}
