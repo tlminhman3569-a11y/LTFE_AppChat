@@ -38,12 +38,33 @@ export async function uploadImage(file: File, signal?: AbortSignal): Promise<Upl
     body.append('upload_preset', preset)
 
     const url = `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`
-    const res = await fetchJson<CloudinaryImage>(url, {
-        method: 'POST',
-        body,
-        signal,
-        credentials: 'omit',
-    })
+    const controller = new AbortController()
+    const cancel = () => controller.abort(signal?.reason)
+    signal?.addEventListener('abort', cancel, { once: true })
+    let timedOut = false
+    const timer = setTimeout(() => {
+        timedOut = true
+        controller.abort()
+    }, 30_000)
+
+    let res
+    try {
+        res = await fetchJson<CloudinaryImage>(url, {
+            method: 'POST',
+            body,
+            signal: controller.signal,
+            credentials: 'omit',
+        })
+    } finally {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', cancel)
+    }
+    if (timedOut && !signal?.aborted) {
+        return {
+            status: 'error',
+            error: { kind: 'timeout', message: 'Upload quá 30 giây, ảnh nháp vẫn được giữ. Kiểm tra mạng rồi thử lại' },
+        }
+    }
     if (res.status === 'error') return res
 
     const image = res.data
@@ -53,9 +74,9 @@ export async function uploadImage(file: File, signal?: AbortSignal): Promise<Upl
         return { status: 'error', error: { kind: 'parse', message: 'Cloudinary chưa trả về URL ảnh dùng được' } }
     }
 
-    if (typeof image.bytes !== 'number' || image.bytes <= 0 || image.bytes > maxImageBytes
-        || typeof image.width !== 'number' || image.width <= 0
-        || typeof image.height !== 'number' || image.height <= 0) {
+    if (!Number.isFinite(image.bytes) || image.bytes <= 0 || image.bytes > maxImageBytes
+        || !Number.isFinite(image.width) || image.width <= 0
+        || !Number.isFinite(image.height) || image.height <= 0) {
         return { status: 'error', error: { kind: 'parse', message: 'Thiếu thông tin dung lượng hoặc kích thước ảnh' } }
     }
 

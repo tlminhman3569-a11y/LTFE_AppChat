@@ -1,18 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { store } from '../../store'
+import { createSessionUploadTask } from './sessionUploadTask'
 import { sendText } from '../../services/chatApi'
 import type { ConversationKey, ConversationRef } from '../../types/api'
 import type { UploadedImage } from '../../types/media'
 import { imageMimeTypes, maxImageBytes } from '../../types/media'
 import { createConversationKey } from '../../utils/conversationKey'
 import { createMessageId } from '../../utils/richMessage'
-import { serializeImageMessage } from '../../utils/imageMessage'
-import { parseImageMessage } from '../../utils/imageMessage'
+import { parseImageMessage, serializeImageMessage } from '../../utils/imageMessage'
 import { matchesOutgoing } from '../../utils/matchesOutgoing'
 import type { OutgoingMessage } from '../../types/message'
 import { outgoingQueued, outgoingSendFailed } from '../../store/slices/messagesSlice'
-import { createSessionUploadTask } from './sessionUploadTask'
-import { getLeaveRequest } from '../rooms/leaveRoomRequestState'
+import { getLeaveRequest, subscribeLeaveRequests } from '../rooms/leaveRoomRequestState'
+import { getImageMembershipPermission, getImagePermission } from '../rooms/roomImagePermission'
 
 interface ImageDraft {
     file?: File
@@ -29,15 +29,8 @@ interface ImageDraft {
 }
 
 export function canSendImage(conversation: ConversationRef, sessionGeneration: number): boolean {
-    const { auth, rooms } = store.getState()
-    if (auth.authStatus !== 'authenticated' || auth.connectionStatus !== 'connected'
-        || auth.sessionGeneration !== sessionGeneration) return false
-    if (conversation.kind === 'people') return true
-    const room = rooms.byKey[createConversationKey(conversation)]
-    const leaving = getLeaveRequest(sessionGeneration, conversation.name)
-    return (room?.room.membership === 'member' || room?.room.membership === 'owner')
-        && !room.leaveRejected && leaving?.status !== 'pending'
-        && leaving?.status !== 'unknown' && leaving?.status !== 'success'
+    return getImagePermission(store.getState(), conversation, sessionGeneration,
+        conversation.kind === 'room' ? getLeaveRequest(sessionGeneration, conversation.name) : null).allowed
 }
 
 export function useImageDrafts(sessionGeneration: number) {
@@ -101,9 +94,27 @@ export function useImageDrafts(sessionGeneration: number) {
             if (!draft.retryConfirmed && !window.confirm('Tin ảnh cũ có thể đã được lưu. Gửi lại có thể tạo tin trùng. Bạn vẫn muốn gửi lại cùng ảnh?')) return
         }
         const uploadTask = createSessionUploadTask()
+        if (!uploadTask.isCurrent()) {
+            uploadTask.dispose()
+            return
+        }
         const task: ImageDraft = { ...draft, uploadTask, uploading: true, retryConfirmed: false, error: '', notice: '' }
         save(key, task)
         let outgoing: OutgoingMessage | undefined
+        // Nếu mất quyền giữa upload, dừng tác vụ cũ ngay cả khi JOIN thành công
+        // trước khi upload trả về. Người dùng phải chủ động bấm gửi lại.
+        function stopIfBlocked() {
+            if (entries.current[key] !== task || !uploadTask.isCurrent()) return
+            const state = store.getState()
+            const leaving = conversation.kind === 'room' ? getLeaveRequest(sessionGeneration, conversation.name) : null
+            if (getImageMembershipPermission(state, conversation, sessionGeneration, leaving, true).allowed) return
+            uploadTask.dispose()
+            if (state.auth.sessionGeneration === sessionGeneration && state.auth.authStatus === 'authenticated') {
+                save(key, { ...task, uploading: false, error: 'Quyền gửi ảnh đã thay đổi. Ảnh nháp vẫn được giữ; không tự gửi lại.' })
+            }
+        }
+        const unsubscribeStore = store.subscribe(stopIfBlocked)
+        const unsubscribeLeave = subscribeLeaveRequests(stopIfBlocked)
         try {
             const result = task.uploaded ? { status: 'success' as const, data: task.uploaded }
                 : await uploadTask.start(task.file!, conversation)
@@ -143,6 +154,8 @@ export function useImageDrafts(sessionGeneration: number) {
                 error: 'Không gửi được ảnh. Ảnh nháp vẫn được giữ; không tự gửi lại.' })
         } finally {
             uploadTask.dispose()
+            unsubscribeStore()
+            unsubscribeLeave()
         }
     }
 

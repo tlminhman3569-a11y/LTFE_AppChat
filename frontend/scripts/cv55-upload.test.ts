@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { fakeImageMessage } from '../src/fixtures/imageMessages'
 import { uploadImage } from '../src/services/uploadApi'
 import { maxImageBytes } from '../src/types/media'
 
@@ -182,6 +183,21 @@ describe('uploadImage', () => {
         }
     })
 
+    it('từ chối kích thước ảnh vô hạn từ Cloudinary', async () => {
+        for (const key of ['width', 'height'] as const) {
+            const replyJson = JSON.stringify(fakeReply)
+            const imageSize = `"${key}":${fakeReply[key]}`
+            const body = replyJson.replace(imageSize, `"${key}":1e400`)
+            reqSpy.mockResolvedValue(new Response(body, { headers: { 'content-type': 'application/json' } }))
+
+            const res = await uploadImage(file)
+
+            expect(res).toMatchObject({ status: 'error', error: { kind: 'parse' } })
+        }
+
+        expect(reqSpy).toHaveBeenCalledTimes(2)
+    })
+
     it('chỉ nhận URL ảnh HTTPS từ cloud của nhóm', async () => {
         const urls = [
             'http://res.cloudinary.com/nhom-chat/image/upload/anh.jpg',
@@ -235,7 +251,7 @@ describe('uploadImage', () => {
         controller.abort()
         const res = await pending
 
-        expect(reqSpy.mock.calls[0][1]?.signal).toBe(controller.signal)
+        expect(reqSpy.mock.calls[0][1]?.signal?.aborted).toBe(true)
         expect(res).toMatchObject({ status: 'error', error: { kind: 'aborted' } })
     })
 
@@ -252,5 +268,13 @@ describe('uploadImage', () => {
         const res = await uploadImage(file, controller.signal)
 
         expect(res).toMatchObject({ status: 'error', error: { kind: 'aborted' } })
+    })
+})
+
+describe('fakeImageMessage', () => {
+    it('dùng clientMessageId gồm 32 ký tự hex', () => {
+        const id = fakeImageMessage.clientMessageId
+
+        expect(id).toMatch(/^[a-f0-9]{32}$/)
     })
 })

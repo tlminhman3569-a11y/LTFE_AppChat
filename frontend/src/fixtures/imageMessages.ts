@@ -13,6 +13,6 @@ export const fakeImage: UploadedImage = {
 export const fakeImageMessage: ImageMessageContent = {
     version: 1,
     type: 'image',
-    clientMessageId: '55aabbcc00112233445566778899aabbcc',
+    clientMessageId: '55aabbcc00112233445566778899aabb',
     image: fakeImage,
 }

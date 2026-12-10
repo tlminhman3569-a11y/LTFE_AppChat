@@ -130,19 +130,26 @@ function reconcilePending(history: History, records: Message[]) {
     )
 }
 function mergeHistory(older: Message[], existing: Message[]) {
-    const seen = new Set(existing.flatMap(message => message.id == null ? [] : [String(message.id)]))
-    const unique = older.filter(message => {
-        if (message.id == null) return true
-        const id = String(message.id)
-        if (seen.has(id)) return false
-        seen.add(id)
-        return true
-    })
-    return [...unique.reverse(), ...existing]
+    const merged = [...existing]
+    for (const message of older) {
+        const index = merged.findIndex(item => (item.id != null && message.id != null
+            && String(item.id) === String(message.id))
+            || ((item.source === 'realtime' || item.id == null || message.id == null) && matchesOutgoing(item, message)))
+        if (index < 0) {
+            merged.unshift(message)
+            continue
+        }
+        // ID lịch sử có thể khác ID realtime; bản lịch sử là bản chuẩn để hiển thị.
+        if (merged[index].source === 'realtime') merged[index] = message
+        else if (merged[index].id == null && message.id != null) merged[index] = { ...merged[index], ...message }
+    }
+    return merged
 }
 
 function sameStoredMessage(first: Message, second: Message) {
-    if (first.id != null && second.id != null) return String(first.id) === String(second.id)
+    if (first.id != null && second.id != null && String(first.id) === String(second.id)) return true
+    if (first.source === 'realtime') return matchesOutgoing(first, second)
+    if (first.id != null && second.id != null) return false
     return matchesOutgoing(first, second)
 }
 
@@ -226,10 +233,14 @@ const messagesSlice = createSlice({
             const { conversation, message, viewed } = action.payload
             const key = createConversationKey(conversation)
             const history = state[key] ??= { messages: [], nextPage: 1, hasOlder: true, error: '' }
-            if (message.id != null && history.messages.some(item => item.id != null && String(item.id) === String(message.id))) return
+            if (history.messages.some(item => item.id != null && message.id != null
+                ? String(item.id) === String(message.id)
+                : matchesOutgoing(item, message))) return
+            // ID realtime có thể khác ID được lưu trong lịch sử cho cùng một tin.
+            if (message.id != null && history.messages.some(item => matchesOutgoing(item, message))) return
             // Tin chưa có ID có thể xuất hiện lại trong trang đầu.
             if (message.id != null || history.nextPage > 1 || !history.hasOlder) {
-                history.messages.push(message)
+                history.messages.push({ ...message, source: 'realtime' })
             }
             if (!viewed) history.unread = (history.unread ?? 0) + 1
         },
@@ -322,7 +333,7 @@ const messagesSlice = createSlice({
                     if (history.reconcileTailIndex != null) {
                         history.reconcileTailIndex += merged.length - history.messages.length
                     }
-                    if (merged.length !== history.messages.length) history.messages = merged
+                    history.messages = merged
                     history.nextPage = meta.arg.page + 1
                 }
             })

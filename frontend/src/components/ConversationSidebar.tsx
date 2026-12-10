@@ -11,7 +11,7 @@ import UserLookup from '../features/users/UserLookup'
 import UserPresence from '../features/users/UserPresence'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { conversationsForSidebar, refreshConversations } from '../store/slices/conversationsSlice'
-import { roomConfirmed } from '../store/slices/roomsSlice'
+import { roomConfirmed, roomJoinUnconfirmed } from '../store/slices/roomsSlice'
 import type { ApiResult, ConversationKind, ConversationRef } from '../types/api'
 import type { OnSelectConversation, RecentConversation } from '../types/user'
 import { filterRecentConversations } from '../utils/filterRecentConversations'
@@ -121,6 +121,9 @@ export default function ConversationSidebar({ selectedConversation, onSelectConv
 
     function onRoomRequestChange(action: 'create' | 'join', update: { name: string; sessionGeneration: number; status: string }) {
         if (update.sessionGeneration !== sessionGeneration) return
+        if (action === 'join' && update.status !== 'success') {
+            dispatch(roomJoinUnconfirmed({ name: update.name, sessionGeneration }))
+        }
         setRoomUpdate({ name: update.name, action, status: update.status, sessionGeneration })
         if (update.status === 'success' && authStatus === 'authenticated' && connectionStatus === 'connected') {
             setConfirmedRoomNames(previous => ({

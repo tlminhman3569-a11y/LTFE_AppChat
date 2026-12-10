@@ -15,6 +15,10 @@ interface RoomEntry {
     requestId?: string
     leaveUncertain?: boolean
     leaveRejected?: string
+    joinUnconfirmed?: boolean
+    membershipRevalidating?: boolean
+    // A confirmed JOIN/member conflicts with an explicit server member list.
+    membershipConflict?: boolean
 }
 
 interface RoomsState {
@@ -52,7 +56,32 @@ function mergeMetadata(state: RoomsState, data: RoomReadResult): void {
     }
 
     if (previous.membership !== 'left' && state.currentUser) {
-        if (room.ownerKnown && room.owner === state.currentUser) room.membership = 'owner'
+        const ownerConfirmed = data.ownerKnown && data.owner === state.currentUser
+        const memberConfirmed = data.membersKnown && data.members?.includes(state.currentUser)
+        const memberMissing = data.membersKnown && data.members !== undefined && !memberConfirmed
+        // An explicit negative list after JOIN is not equivalent to missing metadata.
+        // Do not clear a known contradiction using cached data or a repeated JOIN ACK.
+        if ((previous.membership === 'member' || entry.membershipRevalidating || entry.membershipConflict)
+            && memberMissing && !ownerConfirmed && !(room.ownerKnown && room.owner === state.currentUser)) {
+            entry.membershipConflict = true
+            entry.membershipRevalidating = false
+        }
+        if (entry.membershipConflict) {
+            if (data.page === 1 && !entry.joinUnconfirmed && !entry.leaveUncertain && !entry.leaveRejected
+                && (ownerConfirmed || memberConfirmed)) {
+                room.membership = ownerConfirmed ? 'owner' : 'member'
+                entry.membershipConflict = false
+                entry.membershipRevalidating = false
+            } else room.membership = 'unknown'
+        } else if (entry.membershipRevalidating) {
+            if (data.ownerKnown && data.owner === state.currentUser) {
+                room.membership = 'owner'
+                entry.membershipRevalidating = false
+            } else if (data.membersKnown && data.members !== undefined && !entry.leaveUncertain && !entry.leaveRejected) {
+                room.membership = data.members.includes(state.currentUser) ? 'member' : 'unknown'
+                entry.membershipRevalidating = false
+            }
+        } else if (room.ownerKnown && room.owner === state.currentUser) room.membership = 'owner'
         else if (!entry.leaveUncertain && !entry.leaveRejected) {
             if (room.membersKnown && room.members?.includes(state.currentUser)) room.membership = 'member'
             else if (data.membersKnown || (data.ownerKnown && previous.membership === 'owner')) room.membership = 'unknown'
@@ -83,11 +112,17 @@ const roomsSlice = createSlice({
     name: 'rooms',
     initialState: initialState(),
     reducers: {
+        // Metadata đọc không thay thế xác nhận JOIN_ROOM sau một thao tác JOIN.
+        roomJoinUnconfirmed(state, { payload }: PayloadAction<{ name: string; sessionGeneration: number }>) {
+            if (state.sessionGeneration !== payload.sessionGeneration) return
+            roomEntry(state, payload.name).joinUnconfirmed = true
+        },
         roomLeaveUncertain(state, { payload }: PayloadAction<{ name: string; sessionGeneration: number }>) {
             if (state.sessionGeneration !== payload.sessionGeneration) return
             const entry = roomEntry(state, payload.name)
             if (entry.room.membership !== 'left' && entry.room.membership !== 'owner') {
                 entry.room.membership = 'unknown'
+                entry.membershipRevalidating = false
                 entry.leaveUncertain = true
             }
         },
@@ -101,6 +136,8 @@ const roomsSlice = createSlice({
             if (state.sessionGeneration !== payload.sessionGeneration) return
             const entry = roomEntry(state, payload.name)
             entry.room.membership = 'left'
+            entry.membershipConflict = false
+            entry.membershipRevalidating = false
             entry.leaveUncertain = false
             entry.leaveRejected = undefined
         },
@@ -108,7 +145,16 @@ const roomsSlice = createSlice({
             const entry = roomEntry(state, payload.name)
             entry.leaveUncertain = false
             entry.leaveRejected = undefined
+            entry.joinUnconfirmed = false
+            entry.membershipRevalidating = false
             const previous = entry.room
+            // A JOIN response may itself contain a contradictory list. Keep the
+            // literal list; never insert the logged-in user into it.
+            if (payload.membership === 'member' && state.currentUser && payload.membersKnown
+                && payload.members !== undefined && !payload.members.includes(state.currentUser)
+                && !(payload.ownerKnown && payload.owner === state.currentUser)) {
+                entry.membershipConflict = true
+            }
             entry.room = {
                 ...previous,
                 ...payload,
@@ -116,7 +162,7 @@ const roomsSlice = createSlice({
                 ownerKnown: payload.ownerKnown || previous.ownerKnown,
                 members: payload.membersKnown ? payload.members : previous.members,
                 membersKnown: payload.membersKnown || previous.membersKnown,
-                membership: payload.membership,
+                membership: entry.membershipConflict ? 'unknown' : payload.membership,
             }
             if (payload.membersKnown) {
                 entry.loadedAt = new Date().toISOString()
@@ -131,7 +177,10 @@ const roomsSlice = createSlice({
             .addCase(sessionStarted, (state, action) => ({ ...resetState(state), currentUser: action.payload }))
             .addCase('auth/sessionReconnected', state => {
                 for (const entry of Object.values(state.byKey)) {
-                    if (entry.room.membership === 'member') entry.room.membership = 'unknown'
+                    if (entry.room.membership === 'member') {
+                        entry.room.membership = 'unknown'
+                        entry.membershipRevalidating = true
+                    }
                     entry.loadedAt = null
                 }
             })
@@ -170,5 +219,5 @@ const roomsSlice = createSlice({
     },
 })
 
-export const { roomConfirmed, roomLeaveUncertain, roomLeaveRejected, roomLeft } = roomsSlice.actions
+export const { roomJoinUnconfirmed, roomConfirmed, roomLeaveUncertain, roomLeaveRejected, roomLeft } = roomsSlice.actions
 export default roomsSlice.reducer

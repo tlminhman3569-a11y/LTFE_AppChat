@@ -1,14 +1,17 @@
 import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import type { UploadedImage } from '../src/types/media'
 import { parseImageMessage, serializeImageMessage } from '../src/utils/imageMessage'
-import { useImageDrafts } from '../src/features/upload/useImageDrafts'
+import { store } from '../src/store'
+import { connectionStatusChanged, sessionReconnected, sessionStarted } from '../src/store/slices/authSlice'
+import { roomConfirmed, roomJoinUnconfirmed, roomLeaveRejected, roomLeft } from '../src/store/slices/roomsSlice'
+import { fetchHistoryPage } from '../src/store/slices/messagesSlice'
+import { clearLeaveRequests, updateLeaveRequest } from '../src/features/rooms/leaveRoomRequestState'
+import { canSendImage, useImageDrafts } from '../src/features/upload/useImageDrafts'
 
 const mocks = vi.hoisted(() => ({
     refs: [] as { current: unknown }[], cursor: 0, state: undefined as unknown,
     cleanup: undefined as undefined | (() => void),
-    auth: { authStatus: 'authenticated', connectionStatus: 'connected', sessionGeneration: 1, currentUser: 'current' },
-    rooms: {} as Record<string, unknown>,
-    upload: vi.fn(), send: vi.fn(), leave: vi.fn(), dispatch: vi.fn(),
+    generation: 0, upload: vi.fn(), send: vi.fn(),
 }))
 vi.mock('react', () => ({
     useRef: (value: unknown) => mocks.refs[mocks.cursor++] ?? (mocks.refs[mocks.cursor - 1] = { current: value }),
@@ -18,13 +21,8 @@ vi.mock('react', () => ({
     },
     useEffect: (effect: () => () => void) => { mocks.cleanup ??= effect() },
 }))
-vi.mock('../src/store', () => ({ store: {
-    getState: () => ({ auth: mocks.auth, rooms: { byKey: mocks.rooms }, messages: {} }),
-    subscribe: () => () => {}, dispatch: mocks.dispatch,
-} }))
 vi.mock('../src/services/uploadApi', () => ({ uploadImage: mocks.upload }))
-vi.mock('../src/services/chatApi', () => ({ sendText: mocks.send }))
-vi.mock('../src/features/rooms/leaveRoomRequestState', () => ({ getLeaveRequest: mocks.leave }))
+vi.mock('../src/services/chatApi', () => ({ sendText: mocks.send, loadHistory: vi.fn() }))
 
 const people = { kind: 'people', name: 'peer' } as const
 const room = { kind: 'room', name: 'peer' } as const
@@ -37,20 +35,23 @@ function DraftHarness() {
     // Con trỏ giả lập hook cho test callback, không phải state của component.
     // eslint-disable-next-line react-hooks/immutability
     mocks.cursor = 0
-    return useImageDrafts(1)
+    return useImageDrafts(mocks.generation)
 }
 
 beforeEach(() => {
     vi.stubEnv('VITE_CLOUDINARY_CLOUD_NAME', 'demo')
     mocks.refs = []; mocks.cursor = 0; mocks.state = undefined; mocks.cleanup = undefined
-    mocks.auth = { authStatus: 'authenticated', connectionStatus: 'connected', sessionGeneration: 1, currentUser: 'current' }
-    mocks.rooms = {}; mocks.leave.mockReset(); mocks.send.mockReset()
+    clearLeaveRequests()
+    store.dispatch(sessionStarted('A'))
+    store.dispatch(connectionStatusChanged('connected'))
+    mocks.generation = store.getState().auth.sessionGeneration
+    mocks.send.mockReset()
     mocks.upload.mockReset().mockResolvedValue({ status: 'success', data: image })
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
     vi.stubGlobal('window', { confirm: vi.fn(() => true) })
 })
-afterEach(() => { mocks.cleanup?.(); vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals() })
+afterEach(() => { mocks.cleanup?.(); clearLeaveRequests(); vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
 describe('CV56 — mã hóa tin ảnh theo hợp đồng CV55', () => {
     it('round trip đúng schema, escape Unicode và giữ clientMessageId', () => {
@@ -89,7 +90,7 @@ describe('CV56 — chọn ảnh và upload đúng tác vụ (hook, không phải
             DraftHarness().select(people, invalid)
             expect(DraftHarness().get(people)?.error).toBeTruthy()
         }
-        mocks.auth.connectionStatus = 'disconnected'
+        store.dispatch(connectionStatusChanged('disconnected'))
         DraftHarness().select(people, file)
         await DraftHarness().send(people)
         expect(mocks.upload).not.toHaveBeenCalled()
@@ -116,20 +117,18 @@ describe('CV56 — chọn ảnh và upload đúng tác vụ (hook, không phải
         DraftHarness().select(people, file)
         const sending = DraftHarness().send(people)
         if (action === 'bỏ ảnh') DraftHarness().remove(people)
-        if (action === 'đổi phiên') mocks.auth.sessionGeneration = 2
-        if (action === 'mất mạng') mocks.auth.connectionStatus = 'disconnected'
+        if (action === 'đổi phiên') store.dispatch(sessionStarted('B'))
+        if (action === 'mất mạng') store.dispatch(connectionStatusChanged('disconnected'))
         if (action === 'tháo component') mocks.cleanup?.()
         finish({ status: 'success', data: image })
         await sending
         expect(mocks.send).not.toHaveBeenCalled()
     })
     it('kiểm tra lại quyền phòng sau upload; giữ ảnh khi lỗi', async () => {
-        // ConversationKey dùng JSON của loại và tên như code sản phẩm.
-        const { createConversationKey } = await import('../src/utils/conversationKey')
-        mocks.rooms[createConversationKey(room)] = { room: { membership: 'member' } }
+        confirmRoom()
         DraftHarness().select(room, file)
         mocks.upload.mockImplementation(async () => {
-            mocks.leave.mockReturnValue({ status: 'unknown' })
+            updateLeaveRequest(mocks.generation, room.name, { status: 'unknown', message: 'timeout' })
             return { status: 'success', data: image }
         })
         await DraftHarness().send(room)
@@ -172,5 +171,115 @@ describe('CV56 — chọn ảnh và upload đúng tác vụ (hook, không phải
         await DraftHarness().send(people)
         expect(mocks.upload).toHaveBeenCalledTimes(1)
         expect(parseImageMessage(mocks.send.mock.calls[1][1])?.clientMessageId).toBe(originalId)
+    })
+})
+
+function confirmRoom() {
+    store.dispatch(roomConfirmed({ name: room.name, membership: 'member', ownerKnown: false, membersKnown: false }))
+}
+function receiveMembers(members: string[]) {
+    store.dispatch(fetchHistoryPage.fulfilled({ status: 'success', data: {
+            conversation: room, page: 1, messages: [], room: { roomName: room.name, page: 1, messages: [],
+                ownerKnown: false, membersKnown: true, members, membership: 'unknown' },
+        } }, 'cv62', { conversation: room, page: 1, sessionGeneration: mocks.generation }))
+}
+function startUpload(conversation: typeof people | typeof room) {
+    let finish!: (result: unknown) => void
+    mocks.upload.mockImplementation(() => new Promise(resolve => { finish = resolve }))
+    DraftHarness().select(conversation, file)
+    const pending = DraftHarness().send(conversation)
+    const signal = mocks.upload.mock.calls.at(-1)![1] as AbortSignal
+    return { signal, complete: async () => { finish({ status: 'success', data: image }); await pending } }
+}
+
+describe('CV62 review — Redux thật, leave subscription thật, HTTP/socket giả lập', () => {
+    it.each([people, room])('mất socket khi upload $kind: giữ URL, retry không upload lại', async conversation => {
+        confirmRoom()
+        const task = startUpload(conversation)
+        const id = DraftHarness().get(conversation)?.clientMessageId
+        store.dispatch(connectionStatusChanged('reconnecting'))
+        expect(canSendImage(conversation, mocks.generation)).toBe(false)
+        expect(task.signal.aborted).toBe(false)
+        await task.complete()
+        expect(mocks.send).not.toHaveBeenCalled()
+        expect(DraftHarness().get(conversation)?.uploaded).toEqual(image)
+        expect(DraftHarness().get(conversation)?.error).not.toContain('Quyền gửi ảnh đã thay đổi')
+        store.dispatch(sessionReconnected())
+        if (conversation.kind === 'room') receiveMembers(['A'])
+        expect(mocks.send).not.toHaveBeenCalled()
+        expect(canSendImage(conversation, mocks.generation)).toBe(true)
+        await DraftHarness().send(conversation)
+        expect(mocks.upload).toHaveBeenCalledTimes(1)
+        expect(mocks.send).toHaveBeenCalledTimes(1)
+        expect(parseImageMessage(mocks.send.mock.calls[0][1])?.clientMessageId).toBe(id)
+    })
+    it.each([people, room])('reconnect trước khi HTTP xong $kind: không abort, gửi đúng một lần khi hợp lệ', async conversation => {
+        confirmRoom()
+        const task = startUpload(conversation)
+        store.dispatch(connectionStatusChanged('disconnected'))
+        expect(task.signal.aborted).toBe(false)
+        store.dispatch(sessionReconnected())
+        expect(task.signal.aborted).toBe(false)
+        if (conversation.kind === 'room') receiveMembers(['A'])
+        expect(canSendImage(conversation, mocks.generation)).toBe(true)
+        expect(task.signal.aborted).toBe(false)
+        await task.complete()
+        expect(mocks.upload).toHaveBeenCalledTimes(1)
+        expect(mocks.send).toHaveBeenCalledTimes(1)
+    })
+    it('reconnect chưa xác minh phòng: không abort, giữ URL và không tự gửi khi có metadata', async () => {
+        confirmRoom()
+        const task = startUpload(room)
+        store.dispatch(sessionReconnected())
+        expect(task.signal.aborted).toBe(false)
+        expect(canSendImage(room, mocks.generation)).toBe(false)
+        await task.complete()
+        expect(DraftHarness().get(room)?.uploaded).toEqual(image)
+        receiveMembers(['A'])
+        expect(mocks.send).not.toHaveBeenCalled()
+        await DraftHarness().send(room)
+        expect(mocks.upload).toHaveBeenCalledTimes(1)
+        expect(mocks.send).toHaveBeenCalledTimes(1)
+    })
+    it('metadata mới xác nhận mất quyền sau reconnect: abort và không gửi response trễ', async () => {
+        confirmRoom()
+        const task = startUpload(room)
+        store.dispatch(sessionReconnected())
+        expect(task.signal.aborted).toBe(false)
+        receiveMembers(['other'])
+        expect(task.signal.aborted).toBe(true)
+        await task.complete()
+        expect(mocks.send).not.toHaveBeenCalled()
+        expect(DraftHarness().get(room)?.file).toBe(file)
+    })
+    it.each(['join', 'out-pending', 'out-unknown', 'out-rejected', 'left'])('mất quyền %s: abort ngay, cấp lại quyền không gửi task cũ', async reason => {
+        confirmRoom()
+        const task = startUpload(room)
+        const payload = { name: room.name, sessionGeneration: mocks.generation }
+        if (reason === 'join') store.dispatch(roomJoinUnconfirmed(payload))
+        else if (reason === 'out-rejected') store.dispatch(roomLeaveRejected({ ...payload, message: 'rejected' }))
+        else if (reason === 'left') store.dispatch(roomLeft(payload))
+        else updateLeaveRequest(mocks.generation, room.name, { status: reason === 'out-pending' ? 'pending' : 'unknown', message: reason })
+        expect(task.signal.aborted).toBe(true)
+        clearLeaveRequests(); confirmRoom()
+        await task.complete()
+        expect(mocks.send).not.toHaveBeenCalled()
+        expect(DraftHarness().get(room)?.file).toBe(file)
+        expect(DraftHarness().get(room)?.uploading).toBe(false)
+    })
+    it('đổi phiên abort upload, không gửi response cũ', async () => {
+        const task = startUpload(people)
+        store.dispatch(sessionStarted('B'))
+        expect(task.signal.aborted).toBe(true)
+        await task.complete()
+        expect(mocks.send).not.toHaveBeenCalled()
+    })
+    it('mất quyền phòng không abort ảnh chat riêng trùng tên', async () => {
+        confirmRoom()
+        const task = startUpload(people)
+        store.dispatch(roomLeft({ name: room.name, sessionGeneration: mocks.generation }))
+        expect(task.signal.aborted).toBe(false)
+        await task.complete()
+        expect(mocks.send).toHaveBeenCalledExactlyOnceWith(people, expect.any(String))
     })
 })
