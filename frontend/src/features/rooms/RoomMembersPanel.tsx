@@ -125,6 +125,8 @@ export default function RoomMembersPanel({ conversation, currentUser, sessionGen
                             loadedAt={loadedAt}
                             leaveRejection={entry?.leaveRejected}
                             membershipConflict={entry?.membershipConflict}
+                            membershipUnconfirmed={Boolean(entry?.joinUnconfirmed || entry?.leaveUncertain || entry?.membershipRevalidating)}
+                            canLoad={canLoad}
                             onRequestLeave={() => setShowLeave(true)}
                         />
                     </div>

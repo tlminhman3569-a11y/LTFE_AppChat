@@ -178,10 +178,12 @@ function confirmRoom() {
     store.dispatch(roomConfirmed({ name: room.name, membership: 'member', ownerKnown: false, membersKnown: false }))
 }
 function receiveMembers(members: string[]) {
+    const arg = { conversation: room, page: 1, sessionGeneration: mocks.generation }
+    store.dispatch(fetchHistoryPage.pending('cv62', arg))
     store.dispatch(fetchHistoryPage.fulfilled({ status: 'success', data: {
             conversation: room, page: 1, messages: [], room: { roomName: room.name, page: 1, messages: [],
                 ownerKnown: false, membersKnown: true, members, membership: 'unknown' },
-        } }, 'cv62', { conversation: room, page: 1, sessionGeneration: mocks.generation }))
+        } }, 'cv62', arg))
 }
 function startUpload(conversation: typeof people | typeof room) {
     let finish!: (result: unknown) => void

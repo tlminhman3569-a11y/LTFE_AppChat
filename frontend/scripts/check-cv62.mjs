@@ -19,7 +19,12 @@ function load(path, deps = {}) {
 }
 const auth = load('store/slices/authSlice.ts', { '@reduxjs/toolkit': toolkit })
 const keys = load('utils/conversationKey.ts')
-const fetchHistoryPage = toolkit.createAsyncThunk('messages/fetchHistoryPage', async () => {})
+const messageActions = {
+    fetchHistoryPage: toolkit.createAsyncThunk('messages/fetchHistoryPage', async () => {}),
+    outgoingQueued: toolkit.createAction('messages/outgoingQueued'),
+    outgoingSendFailed: toolkit.createAction('messages/outgoingSendFailed'),
+}
+const { fetchHistoryPage } = messageActions
 const rooms = load('store/slices/roomsSlice.ts', { '@reduxjs/toolkit': toolkit, '../../services/roomsApi': { loadRoom: async () => ({ status: 'error' }) }, '../../utils/conversationKey': keys, './authSlice': auth, './messagesSlice': { fetchHistoryPage } })
 const leave = load('features/rooms/leaveRoomRequestState.ts')
 const join = load('features/rooms/roomRequestState.ts')
@@ -39,7 +44,9 @@ const sessionUploads = load('features/upload/sessionUploadTask.ts', {
     '../../store': { store: { getState: () => store.getState(), subscribe: cb => store.subscribe(cb) } },
     './uploadTask': uploadTasks,
 })
-const hookModule = load('features/upload/useImageDrafts.ts', { react: fakeReact, '../../store': { store: { getState: () => store.getState(), subscribe: cb => store.subscribe(cb) } }, './sessionUploadTask': sessionUploads, '../../services/chatApi': { sendText: (conversation, mes) => sendCalls.push({ conversation, mes }) }, '../../types/media': media, '../../utils/conversationKey': keys, '../../utils/richMessage': { createMessageId: () => (++id).toString(16).padStart(32, '0') }, '../../utils/imageMessage': encoding, '../rooms/leaveRoomRequestState': leave, '../rooms/roomImagePermission': permission })
+const rich = load('utils/richMessage.ts', { '../types/message': { maxMessageBytes: 1900 } })
+const matches = load('utils/matchesOutgoing.ts', { './richMessage': rich, './imageMessage': encoding })
+const hookModule = load('features/upload/useImageDrafts.ts', { react: fakeReact, '../../store': { store: { getState: () => store.getState(), subscribe: cb => store.subscribe(cb), dispatch: action => store.dispatch(action) } }, './sessionUploadTask': sessionUploads, '../../services/chatApi': { sendText: (conversation, mes) => sendCalls.push({ conversation, mes }) }, '../../types/media': media, '../../utils/conversationKey': keys, '../../utils/richMessage': { createMessageId: () => (++id).toString(16).padStart(32, '0') }, '../../utils/imageMessage': encoding, '../rooms/leaveRoomRequestState': leave, '../rooms/roomImagePermission': permission, '../../utils/matchesOutgoing': matches, '../../store/slices/messagesSlice': messageActions })
 const gen = () => store.getState().auth.sessionGeneration
 const confirm = (conversation = room, membership = 'member') => store.dispatch(rooms.roomConfirmed(roomData(conversation, membership)))
 const block = (conversation = room) => store.dispatch(rooms.roomJoinUnconfirmed({ name: conversation.name, sessionGeneration: gen() }))
@@ -47,10 +54,24 @@ const left = () => store.dispatch(rooms.roomLeft({ name: room.name, sessionGener
 const leaveStatus = status => leave.updateLeaveRequest(gen(), room.name, { status, message: status })
 const allowed = (conversation = room) => hookModule.canSendImage(conversation, gen())
 const draft = (conversation = room) => hook().get(conversation)
-const metadata = (members = ['A']) => store.dispatch(fetchHistoryPage.fulfilled({ status: 'success', data: { room: { roomName: room.name, page: 1, messages: [], ownerKnown: false, membersKnown: true, members, membership: 'member' } } }, 'test', { sessionGeneration: gen() }))
+let readId = 0
+function applyMetadata(data) {
+    const arg = { conversation: room, page: 1, sessionGeneration: gen() }
+    const id = `probe-${++readId}`
+    store.dispatch(fetchHistoryPage.pending(id, arg))
+    store.dispatch(fetchHistoryPage.fulfilled({ status: 'success', data: { room: data } }, id, arg))
+}
+const metadata = (members = ['A']) => applyMetadata({ roomName: room.name, page: 1, messages: [], ownerKnown: false, membersKnown: true, members, membership: 'member' })
 function reset() {
     cleanup?.(); leave.clearLeaveRequests(); join.clearRoomRequests()
-    store = toolkit.configureStore({ reducer: { auth: auth.default, rooms: rooms.default } })
+    store = toolkit.configureStore({ reducer: { auth: auth.default, rooms: rooms.default, messages: (state = {}, action) => {
+                if (messageActions.outgoingQueued.match(action)) {
+                    const { conversation, message } = action.payload
+                    const key = keys.createConversationKey(conversation)
+                    return { ...state, [key]: { messages: [], outgoing: [message] } }
+                }
+                return state
+            } } })
     store.dispatch(auth.sessionStarted('A')); store.dispatch(auth.connectionStatusChanged('connected'))
     state = undefined; ref = undefined; cleanup = undefined; sendCalls = []; uploadCalls = []; upload = async () => success
     hook = () => hookModule.useImageDrafts(gen())
@@ -161,7 +182,7 @@ await test('metadata mới xác nhận không còn thành viên: abort ngay, kh�
 })
 await test('metadata chỉ có owner không tái cấp quyền từ danh sách thành viên cũ sau reconnect', () => {
     confirm(); metadata(); store.dispatch(auth.sessionReconnected())
-    store.dispatch(fetchHistoryPage.fulfilled({status:'success',data:{room:{roomName:room.name,page:1,messages:[],ownerKnown:true,owner:'B',membersKnown:false,membership:'unknown'}}},'partial',{sessionGeneration:gen()}))
+    applyMetadata({roomName:room.name,page:1,messages:[],ownerKnown:true,owner:'B',membersKnown:false,membership:'unknown'})
     assert.equal(allowed(),false); metadata(); assert.equal(allowed(),true)
 })
 await test('OUT bị từ chối hoặc LEFT khi upload: abort, không gửi lại sau khi JOIN thành công', async () => {

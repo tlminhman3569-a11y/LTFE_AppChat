@@ -11,6 +11,7 @@ interface Props {
 
 export default function ConversationList({ conversations, selectedConversation, onSelectConversation }: Props) {
     const history = useAppSelector(state => state.messages)
+    const rooms = useAppSelector(state => state.rooms.byKey)
     const selectedKey = selectedConversation ? createConversationKey(selectedConversation) : null
 
     return (
@@ -19,6 +20,8 @@ export default function ConversationList({ conversations, selectedConversation, 
                 const key = createConversationKey(conversation)
                 const unread = history[key]?.unread ?? 0
                 const isRoom = conversation.kind === 'room'
+                const roomEntry = isRoom ? rooms[key] : undefined
+                const uncertain = isRoom && (!roomEntry || roomEntry.room.membership === 'unknown' || roomEntry.joinUnconfirmed || roomEntry.leaveUncertain || roomEntry.leaveRejected || roomEntry.membershipConflict)
 
                 return (
                     <li key={key}>
@@ -35,6 +38,8 @@ export default function ConversationList({ conversations, selectedConversation, 
                             <span className="cv39-item-info">
                                 <strong>{conversation.name}</strong>
                                 <span>{isRoom ? 'Phòng chat' : 'Chat riêng'}</span>
+                                {uncertain && <small>Quyền phòng chưa xác nhận</small>}
+                                {roomEntry?.error && <small>Dữ liệu phòng có thể đã cũ · Mở Thành viên để thử lại</small>}
                                 {conversation.actionTime && <small>Giờ máy chủ · {conversation.actionTime}</small>}
                             </span>
                             {unread > 0 && <small className="cv39-unread">{unread} chưa xem</small>}

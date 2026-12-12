@@ -23,7 +23,8 @@ type ThunkState = {
 
 export const refreshConversations = createAsyncThunk(
     'conversations/refresh',
-    async (sessionGeneration: number, { getState }): Promise<RecentConversationsResult> => {
+    async (arg: number | { sessionGeneration: number; force: true }, { getState }): Promise<RecentConversationsResult> => {
+        const sessionGeneration = typeof arg === 'number' ? arg : arg.sessionGeneration
         const { auth } = getState() as ThunkState
 
         if (auth.authStatus !== 'authenticated' || auth.sessionGeneration !== sessionGeneration) {
@@ -43,14 +44,17 @@ export const refreshConversations = createAsyncThunk(
         return getRecentConversations()
     },
     {
-        condition: (_generation, { getState }) => {
+        condition: (arg, { getState }) => {
+            const generation = typeof arg === 'number' ? arg : arg.sessionGeneration
             const { auth, conversations } = getState() as ThunkState
             return auth.authStatus === 'authenticated'
-                && auth.sessionGeneration === _generation
-                && !conversations.loading
+                && auth.sessionGeneration === generation
+                && (typeof arg !== 'number' || !conversations.loading)
         },
     },
 )
+
+const generationOf = (arg: number | { sessionGeneration: number }) => typeof arg === 'number' ? arg : arg.sessionGeneration
 
 const conversationsSlice = createSlice({
     name: 'conversations',
@@ -61,14 +65,19 @@ const conversationsSlice = createSlice({
             .addCase(sessionChecking, () => emptyConversationsState())
             .addCase(sessionCleared, () => emptyConversationsState())
             .addCase(sessionStarted, () => emptyConversationsState())
+            .addCase('auth/sessionReconnected', state => {
+                state.requestId = null
+                state.loading = false
+                if (state.loaded) state.error = 'Cần làm mới danh sách sau khi kết nối lại.'
+            })
             .addCase(refreshConversations.pending, (state, action) => {
-                return startConversationsLoad(state, action.meta.arg, action.meta.requestId)
+                return startConversationsLoad(state, generationOf(action.meta.arg), action.meta.requestId)
             })
             .addCase(refreshConversations.fulfilled, (state, action) => {
-                return finishConversationsLoad(state, action.meta.arg, action.meta.requestId, action.payload)
+                return finishConversationsLoad(state, generationOf(action.meta.arg), action.meta.requestId, action.payload)
             })
             .addCase(refreshConversations.rejected, (state, action) => {
-                return finishConversationsLoad(state, action.meta.arg, action.meta.requestId, {
+                return finishConversationsLoad(state, generationOf(action.meta.arg), action.meta.requestId, {
                     status: 'error',
                     error: { kind: 'connection', message: action.error.message || 'Không tải được danh sách hội thoại.' },
                 })
@@ -78,7 +87,8 @@ const conversationsSlice = createSlice({
 
 export function conversationsForSidebar(
     recent: RecentConversation[],
-    roomsByKey: Record<string, { room: Room }>,
+    roomsByKey: Record<string, { room: Room; knownInSession?: boolean }>,
+    selected?: RecentConversation | null,
 ): RecentConversation[] {
     const seen = new Set<string>()
     const visible: RecentConversation[] = []
@@ -91,11 +101,12 @@ export function conversationsForSidebar(
     }
 
     recent.forEach(add)
-    Object.values(roomsByKey).forEach(({ room }) => {
-        if (room.membership === 'owner' || room.membership === 'member') {
+    Object.values(roomsByKey).forEach(({ room, knownInSession }) => {
+        if (knownInSession || room.membership === 'owner' || room.membership === 'member') {
             add({ kind: 'room', name: room.name })
         }
     })
+    if (selected) add(selected)
     return visible
 }
 

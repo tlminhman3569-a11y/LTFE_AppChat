@@ -141,7 +141,7 @@ await check('Không gửi request nếu thiếu tên hoặc sai page', async () 
 const sessionChecking = toolkit.createAction('auth/sessionChecking')
 const sessionStarted = toolkit.createAction('auth/sessionStarted')
 const sessionCleared = toolkit.createAction('auth/sessionCleared')
-const fetchHistoryPage = { fulfilled: { type: 'messages/fetchHistoryPage/fulfilled' } }
+const fetchHistoryPage = { pending: { type: 'messages/fetchHistoryPage/pending' }, rejected: { type: 'messages/fetchHistoryPage/rejected' }, fulfilled: { type: 'messages/fetchHistoryPage/fulfilled' } }
 const rooms = compile('../src/store/slices/roomsSlice.ts', {
     '@reduxjs/toolkit': toolkit,
     '../../services/roomsApi': roomsApi,

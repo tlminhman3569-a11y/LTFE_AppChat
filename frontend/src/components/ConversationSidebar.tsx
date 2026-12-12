@@ -11,7 +11,7 @@ import UserSearch from '../features/users/UserSearch'
 import UserLookup from '../features/users/UserLookup'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { conversationsForSidebar, refreshConversations } from '../store/slices/conversationsSlice'
-import { roomConfirmed, roomJoinUnconfirmed } from '../store/slices/roomsSlice'
+import { refreshRoomMembers, roomConfirmed, roomJoinUnconfirmed } from '../store/slices/roomsSlice'
 import type { ApiResult, ConversationKind, ConversationRef } from '../types/api'
 import type { OnSelectConversation, RecentConversation } from '../types/user'
 import { createConversationKey } from '../utils/conversationKey'
@@ -37,7 +37,7 @@ interface Props {
 
 export default function ConversationSidebar({ selectedConversation, onSelectConversation, ref }: Props) {
     const dispatch = useAppDispatch()
-    const { authStatus, connectionStatus, currentUser, sessionGeneration } = useAppSelector(state => state.auth)
+    const { authStatus, connectionStatus, currentUser, sessionGeneration, reconnectCount } = useAppSelector(state => state.auth)
     const apiList = useAppSelector(state => state.conversations)
     const roomsByKey = useAppSelector(state => state.rooms.byKey)
     const [query, setQuery] = useState('')
@@ -55,7 +55,7 @@ export default function ConversationSidebar({ selectedConversation, onSelectConv
     useEffect(() => {
         if (mockMode !== 'api' || authStatus !== 'authenticated' || connectionStatus !== 'connected') return
         void dispatch(refreshConversations(sessionGeneration))
-    }, [authStatus, connectionStatus, dispatch, mockMode, sessionGeneration])
+    }, [authStatus, connectionStatus, dispatch, mockMode, sessionGeneration, reconnectCount])
 
     useEffect(() => {
         if (mockMode === 'api') return
@@ -92,7 +92,7 @@ export default function ConversationSidebar({ selectedConversation, onSelectConv
         ...apiList.items,
         ...confirmedNames.filter(name => !apiList.items.some(item => item.kind === 'room' && item.name === name))
             .map(name => ({ kind: 'room' as const, name })),
-    ], roomsByKey)
+    ], roomsByKey, selectedConversation)
     const leftRooms = isMock ? [] : Object.values(roomsByKey)
         .filter(entry => entry.room.membership === 'left')
         .map(entry => entry.room.name)
@@ -105,17 +105,20 @@ export default function ConversationSidebar({ selectedConversation, onSelectConv
         : apiList.error || (disconnected ? 'Kết nối bị gián đoạn. Chưa thể cập nhật danh sách.' : '')
     const activeRoomDialog = roomDialog?.sessionGeneration === sessionGeneration ? roomDialog : null
     const currentRoomUpdate = roomUpdate?.sessionGeneration === sessionGeneration ? roomUpdate : null
-    const activeRoomUpdate = currentRoomUpdate?.action === 'join' && currentRoomUpdate.status === 'success'
-    && roomsByKey[createConversationKey({ kind: 'room', name: currentRoomUpdate.name })]?.leaveRejected
+    const updatedEntry = currentRoomUpdate ? roomsByKey[createConversationKey({ kind: 'room', name: currentRoomUpdate.name })] : undefined
+    const activeRoomUpdate = currentRoomUpdate?.status === 'success'
+    && (!updatedEntry || updatedEntry.leaveRejected || updatedEntry.joinUnconfirmed || updatedEntry.leaveUncertain
+        || (updatedEntry.room.membership !== 'member' && updatedEntry.room.membership !== 'owner'))
         ? null : currentRoomUpdate
     const confirmedEntry = confirmedRoom?.sessionGeneration === sessionGeneration
         ? roomsByKey[createConversationKey({ kind: 'room', name: confirmedRoom.room.name })] : undefined
-    const activeConfirmedRoom = confirmedRoom?.sessionGeneration === sessionGeneration
-    && confirmedEntry?.room.membership !== 'left' && !confirmedEntry?.leaveRejected
-        ? confirmedRoom.room : null
+    const activeConfirmedRoom = confirmedEntry && !confirmedEntry.leaveRejected && !confirmedEntry.joinUnconfirmed && !confirmedEntry.leaveUncertain
+    && (confirmedEntry.room.membership === 'member' || confirmedEntry.room.membership === 'owner')
+        ? confirmedEntry.room : null
 
     function onRoomConfirmed(room: Room, shouldSelect = true) {
         dispatch(roomConfirmed(room))
+        void dispatch(refreshRoomMembers({ name: room.name, sessionGeneration, force: true }))
         setConfirmedRoom({ room, sessionGeneration })
         if (shouldSelect) {
             setRoomDialog(null)
@@ -135,7 +138,7 @@ export default function ConversationSidebar({ selectedConversation, onSelectConv
                 names: previous?.sessionGeneration === sessionGeneration
                     ? [...new Set([...previous.names, update.name])] : [update.name],
             }))
-            void dispatch(refreshConversations(sessionGeneration))
+            void dispatch(refreshConversations({ sessionGeneration, force: true }))
         }
     }
     function selectLookupUser(conversation: ConversationRef) {
