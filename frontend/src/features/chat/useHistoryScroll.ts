@@ -13,7 +13,7 @@ export function useHistoryScroll(messages: Message[]) {
         const history = historyRef.current
         if (!history) return
         const top = history.getBoundingClientRect().top
-        const bubbles = history.querySelector('.chat-messages')?.children
+        const bubbles = history.querySelector('.chat-messages:not(.chat-pending)')?.children
         const index = bubbles ? Array.from(bubbles).findIndex(bubble => bubble.getBoundingClientRect().bottom > top) : -1
         saved.current = {
             messages,
@@ -56,14 +56,14 @@ export function useHistoryScroll(messages: Message[]) {
             if (!history) return
             const position = saved.current
             const index = findPrevious(position.anchor)
-            const bubble = history.querySelector('.chat-messages')?.children[index]
+            const bubble = history.querySelector('.chat-messages:not(.chat-pending)')?.children[index]
             if (bubble) history.scrollTop += bubble.getBoundingClientRect().top
                 - history.getBoundingClientRect().top - position.offset
         }
 
         const lastIndex = findPrevious(previous.messages.at(-1))
         const appended = lastIndex >= 0 && lastIndex < messages.length - 1
-        if (previous.messages.length === 0 || (appended && previous.atBottom)) {
+        if (previous.atBottom) {
             history.scrollTop = history.scrollHeight
         } else {
             // Neo vào tin đang xem, không cộng cả chiều cao của tin mới ở cuối.
@@ -79,9 +79,8 @@ export function useHistoryScroll(messages: Message[]) {
             rememberPosition()
         })
         observer.observe(history)
-        const list = history.querySelector('.chat-messages')
-        // Ảnh tải xong hoặc hiện lỗi có thể đổi chiều cao danh sách dù khung chat không đổi.
-        if (list) observer.observe(list)
+        const content = history.querySelector('.chat-history-content')
+        if (content) observer.observe(content)
         return () => {
             clearTimeout(timer)
             observer.disconnect()

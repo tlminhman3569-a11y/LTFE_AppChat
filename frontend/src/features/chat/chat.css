@@ -35,6 +35,7 @@
     flex: 1 1 0;
     min-height: 0;
     overflow: hidden;
+    overscroll-behavior-y: contain;
 }
 
 .chat-history-area {
@@ -42,13 +43,10 @@
     display: flex;
     flex: 1 1 0;
     min-height: 0;
-    overflow: hidden;
 }
 
 .chat-history {
-    flex: 1 1 auto;
     width: 100%;
-    height: 100%;
     min-height: 0;
     overflow-y: auto;
     overflow-anchor: none;
@@ -66,7 +64,7 @@
 
 .chat-history-notice,
 .chat-no-selection,
-.chat-history > p {
+.chat-history-content > p {
     text-align: center;
 }
 
@@ -142,6 +140,21 @@
     }
 }
 
+/* Pending messages share the history scroll; no nested scroll or height cap. */
+.chat-history-content {
+    display: flow-root;
+    min-width: 0;
+}
+
+.chat-page .chat-pending {
+    max-height: none;
+    overflow: visible;
+    margin-top: 12px;
+}
+
+.chat-body > button {
+    flex-shrink: 0;
+}
 .chat-image {
     display: grid;
     gap: 6px;
