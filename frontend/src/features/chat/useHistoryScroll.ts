@@ -1,12 +1,12 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import type { Message } from '../../types/message'
+import type { Message, OutgoingMessage } from '../../types/message'
 import { matchesOutgoing } from '../../utils/matchesOutgoing'
 
-export function useHistoryScroll(messages: Message[]) {
+export function useHistoryScroll(messages: Message[], pending: OutgoingMessage[]) {
     const historyRef = useRef<HTMLDivElement>(null)
     const [hasNewMessages, setHasNewMessages] = useState(false)
     const unseen = useRef(false)
-    const saved = useRef({ messages: [] as Message[], anchor: undefined as Message | undefined,
+    const saved = useRef({ messages: [] as Message[], pending: [] as OutgoingMessage[], anchor: undefined as Message | undefined,
         offset: 0, atBottom: true })
 
     function rememberPosition() {
@@ -17,6 +17,7 @@ export function useHistoryScroll(messages: Message[]) {
         const index = bubbles ? Array.from(bubbles).findIndex(bubble => bubble.getBoundingClientRect().bottom > top) : -1
         saved.current = {
             messages,
+            pending,
             anchor: messages[index],
             offset: bubbles && index >= 0 ? bubbles[index].getBoundingClientRect().top - top : 0,
             atBottom: history.scrollHeight - history.clientHeight - history.scrollTop <= 48,
@@ -62,14 +63,17 @@ export function useHistoryScroll(messages: Message[]) {
         }
 
         const lastIndex = findPrevious(previous.messages.at(-1))
-        const appended = lastIndex >= 0 && lastIndex < messages.length - 1
+        const appended = lastIndex >= 0 && messages.slice(lastIndex + 1).some(message =>
+            !previous.pending.some(outgoing => matchesOutgoing(outgoing, message)))
+        const previousPendingIds = new Set(previous.pending.map(message => message.localId))
+        const pendingAdded = pending.some(message => !previousPendingIds.has(message.localId))
         if (previous.atBottom) {
             history.scrollTop = history.scrollHeight
         } else {
             // Neo vào tin đang xem, không cộng cả chiều cao của tin mới ở cuối.
             restoreAnchor()
         }
-        if (appended && !previous.atBottom) unseen.current = true
+        if ((appended || pendingAdded) && !previous.atBottom) unseen.current = true
         rememberPosition()
         const timer = setTimeout(() => setHasNewMessages(unseen.current), 0)
 
@@ -80,6 +84,7 @@ export function useHistoryScroll(messages: Message[]) {
         })
         observer.observe(history)
         const content = history.querySelector('.chat-history-content')
+        // Theo dõi cả lịch sử, tin chờ và ảnh tải xong dù khung cuộn không đổi.
         if (content) observer.observe(content)
         return () => {
             clearTimeout(timer)

@@ -27,12 +27,13 @@ export interface ChatProps extends ChatPageProps, Omit<ComposerProps, 'conversat
 interface HistoryProps {
     conversation: ConversationRef
     currentUser: string | null
+    pending: OutgoingMessage[]
     children: ReactNode
 }
 
-function ChatHistory({ conversation, currentUser, children }: HistoryProps) {
+function ChatHistory({ conversation, currentUser, pending, children }: HistoryProps) {
     const { messages, hasOlder, needsRefresh, firstPage, loading, error, canLoad, loadNextPage } = useChat(conversation)
-    const { historyRef, hasNewMessages, handleScroll, scrollToLatest } = useHistoryScroll(messages)
+    const { historyRef, hasNewMessages, handleScroll, scrollToLatest } = useHistoryScroll(messages, pending)
     let historyAction = 'Xem tin cũ hơn'
     if (needsRefresh) historyAction = loading ? 'Đang cập nhật lịch sử…' : 'Thử cập nhật lịch sử'
     else if (loading) historyAction = 'Đang tải tin cũ…'
@@ -95,6 +96,7 @@ export default function ChatPage({
                             key={JSON.stringify([sessionGeneration, conversationKey])}
                             conversation={conversation}
                             currentUser={currentUser}
+                            pending={pending}
                         >
                             {pending.length > 0 && (
                                 <ul className="chat-messages chat-pending" aria-label="Tin chưa xác nhận">
