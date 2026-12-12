@@ -4,7 +4,6 @@ import type { ChatPageProps, ComposerProps, OutgoingMessage } from '../../types/
 import { useChat } from '../../hooks/useChat'
 import Composer from './Composer'
 import MessageList from './MessageList'
-import MessageBubble from '../../components/MessageBubble'
 import { useHistoryScroll } from './useHistoryScroll'
 import { useChatViewport } from './useChatViewport'
 import './chat.css'
@@ -25,11 +24,15 @@ export interface ChatProps extends ChatPageProps, Omit<ComposerProps, 'conversat
 interface HistoryProps {
     conversation: ConversationRef
     currentUser: string | null
+    pending: OutgoingMessage[]
+    onRetryPending?: (message: OutgoingMessage) => void
+    children?: ReactNode
 }
 
-function ChatHistory({ conversation, currentUser }: HistoryProps) {
+function ChatHistory({ conversation, currentUser, pending, onRetryPending, children }: HistoryProps) {
     const { messages, hasOlder, needsRefresh, firstPage, loading, error, canLoad, loadNextPage } = useChat(conversation)
-    const { historyRef, hasNewMessages, handleScroll, scrollToLatest } = useHistoryScroll(messages)
+    const scrollMessages = pending.length > 0 ? [...messages, ...pending] : messages
+    const { historyRef, hasNewMessages, handleScroll, scrollToLatest } = useHistoryScroll(scrollMessages)
     let historyAction = 'Xem tin cũ hơn'
     if (needsRefresh) historyAction = loading ? 'Đang cập nhật lịch sử…' : 'Thử cập nhật lịch sử'
     else if (loading) historyAction = 'Đang tải tin cũ…'
@@ -46,20 +49,21 @@ function ChatHistory({ conversation, currentUser }: HistoryProps) {
                     </div>
                 )}
                 {!canLoad && <p role="status">Cần kết nối để tải lịch sử tin nhắn.</p>}
-                {!hasOlder && messages.length === 0 && <p role="status">Chưa có tin nhắn.</p>}
-                {messages.length > 0 && (
+                {!hasOlder && messages.length === 0 && pending.length === 0 && <p role="status">Chưa có tin nhắn.</p>}
+                {(messages.length > 0 || pending.length > 0) && (
                     <>
-                        <div className="chat-history-notice">
+                        {messages.length > 0 && <div className="chat-history-notice">
                             {hasOlder || needsRefresh ? (
                                 <button type="button" disabled={loading || !canLoad} onClick={loadNextPage}>
                                     {historyAction}
                                 </button>
                             ) : <p role="status">Đã xem hết lịch sử.</p>}
                             {error && <p role="alert">{error}</p>}
-                        </div>
-                        <MessageList messages={messages} currentUser={currentUser} />
+                        </div>}
+                        <MessageList messages={messages} currentUser={currentUser} pending={pending} onRetryPending={onRetryPending} />
                     </>
                 )}
+                {children}
             </div>
             {hasNewMessages && <button type="button" className="chat-new-messages" onClick={scrollToLatest}>Có tin mới</button>}
         </div>
@@ -86,29 +90,22 @@ export default function ChatPage({
                             key={JSON.stringify([sessionGeneration, conversationKey])}
                             conversation={conversation}
                             currentUser={currentUser}
-                        />
-                        {pending.length > 0 && (
-                            <ul className="chat-messages chat-pending" aria-label="Tin chưa xác nhận">
-                                {pending.map(message => (
-                                    <MessageBubble key={message.localId} message={message} currentUser={currentUser}
-                                        pending pendingStatus={message.status}
-                                        onRetry={onRestorePending && message.status !== 'pending' ? () => {
-                                            if (window.confirm('Tin cũ có thể đã được lưu. Gửi lại có thể tạo tin trùng. Đưa nội dung vào ô soạn để kiểm tra trước khi gửi lại?')) {
-                                                onRestorePending(message)
-                                            }
-                                        } : undefined}
-                                    />
-                                ))}
-                            </ul>
-                        )}
-                        {pending.length > 0 && onCheckHistory && (
-                            <button type="button" disabled={checkingHistory || connectionStatus !== 'connected'}
-                                onClick={onCheckHistory}>
-                                {checkingHistory ? 'Đang đối chiếu…' : 'Đối chiếu lịch sử trước khi thử lại'}
-                            </button>
-                        )}
-                        {reconcileError && <p role="alert" className="chat-composer-status">Không đối chiếu được lịch sử. {reconcileError}</p>}
-                        {sendError && <p role="alert" className="chat-composer-status">{sendError}</p>}
+                            pending={pending}
+                            onRetryPending={onRestorePending ? message => {
+                                if (window.confirm('Tin cũ có thể đã được lưu. Gửi lại có thể tạo tin trùng. Đưa nội dung vào ô soạn để kiểm tra trước khi gửi lại?')) {
+                                    onRestorePending(message)
+                                }
+                            } : undefined}
+                        >
+                            {pending.length > 0 && onCheckHistory && (
+                                <button type="button" disabled={checkingHistory || connectionStatus !== 'connected'}
+                                    onClick={onCheckHistory}>
+                                    {checkingHistory ? 'Đang đối chiếu…' : 'Đối chiếu lịch sử trước khi thử lại'}
+                                </button>
+                            )}
+                            {reconcileError && <p role="alert" className="chat-composer-status">Không đối chiếu được lịch sử. {reconcileError}</p>}
+                            {sendError && <p role="alert" className="chat-composer-status">{sendError}</p>}
+                        </ChatHistory>
                     </div>
                     <Composer
                         imagePicker={imagePicker}
