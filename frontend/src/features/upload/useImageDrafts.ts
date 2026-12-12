@@ -9,7 +9,7 @@ import { createConversationKey } from '../../utils/conversationKey'
 import { createMessageId } from '../../utils/richMessage'
 import { parseImageMessage, serializeImageMessage } from '../../utils/imageMessage'
 import { matchesOutgoing } from '../../utils/matchesOutgoing'
-import type { OutgoingMessage } from '../../types/message'
+import type { OutgoingMessage, TextRun } from '../../types/message'
 import { outgoingQueued, outgoingSendFailed } from '../../store/slices/messagesSlice'
 import { getLeaveRequest, subscribeLeaveRequests } from '../rooms/leaveRoomRequestState'
 import { getImageMembershipPermission, getImagePermission } from '../rooms/roomImagePermission'
@@ -79,7 +79,7 @@ export function useImageDrafts(sessionGeneration: number) {
         }
     }
 
-    async function send(conversation: ConversationRef) {
+    async function send(conversation: ConversationRef, runs: TextRun[] = [], onSent?: () => void) {
         const key = createConversationKey(conversation)
         const draft = entries.current[key]
         if ((!draft?.file && !draft?.uploaded) || draft.uploading || !canSendImage(conversation, sessionGeneration)) return
@@ -134,7 +134,7 @@ export function useImageDrafts(sessionGeneration: number) {
                 return
             }
             const encoded = serializeImageMessage({ version: 1, type: 'image',
-                clientMessageId: task.clientMessageId!, image: result.data })
+                clientMessageId: task.clientMessageId!, image: result.data, runs })
             if (encoded.status !== 'success') {
                 save(key, { ...task, uploading: false, error: encoded.error.message })
                 return
@@ -147,6 +147,7 @@ export function useImageDrafts(sessionGeneration: number) {
             store.dispatch(outgoingQueued({ conversation, message: outgoing }))
             sendText(conversation, encoded.data)
             remove(conversation)
+            onSent?.()
         } catch {
             if (outgoing) store.dispatch(outgoingSendFailed({ conversation, localId: outgoing.localId }))
             if (entries.current[key] === task) save(key, { ...task, uploading: false,

@@ -32,12 +32,16 @@ Nguồn cấu hình: [Upload presets](https://cloudinary.com/documentation/uploa
 
 ## File được chọn
 
-- Mỗi tin một ảnh, chưa có chú thích, nhiều ảnh hoặc video
+- Mỗi tin một ảnh, có thể kèm nội dung chữ; chưa hỗ trợ nhiều ảnh hoặc video
 - JPEG, PNG hoặc WebP, dung lượng lớn hơn 0 và tối đa 5 MiB (5 × 1024 × 1024 byte)
 - Frontend kiểm tra MIME và dung lượng trước upload; Cloudinary kiểm tra định dạng thực tế theo preset, không chỉ dựa vào đuôi tên file
 - Không đổi định dạng hoặc resize trong preset ở giai đoạn này để tránh nhầm metadata ảnh gốc và ảnh lưu
 - Preview dùng object URL cục bộ và phải được thu hồi khi bỏ ảnh/tháo component. Không gửi `blob:`, `data:`, đường dẫn máy hay base64 vào chat
 - Người dùng vẫn phải có phiên hợp lệ, đúng hội thoại và quyền gửi trước upload, kiểm tra lại trước SEND_CHAT
+
+## Giao diện gửi ảnh
+
+Một nút đính kèm trên toolbar mở bộ chọn ảnh; ảnh được chọn hiển thị cùng hàng trong composer. Nút **Gửi** chính gửi ảnh kèm nội dung chữ nếu có. Upload vẫn dùng `image/upload` và event `SEND_CHAT`; khi có chữ, `APPCHAT_IMAGE_V1` thêm mảng `runs` tùy chọn. Tin ảnh cũ không có `runs` vẫn đọc được. Chưa hỗ trợ gửi tệp thường.
 
 ## Hợp đồng upload cho CV56
 

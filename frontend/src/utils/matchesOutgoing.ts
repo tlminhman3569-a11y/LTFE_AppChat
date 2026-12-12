@@ -13,6 +13,7 @@ export function matchesOutgoing(pending: Message, stored: Message): boolean {
         return first.url === second.url && first.publicId === second.publicId
             && first.mimeType === second.mimeType && first.bytes === second.bytes
             && first.width === second.width && first.height === second.height
+            && sameTextRuns(pendingImage.runs ?? [], storedImage.runs ?? [])
     }
     const a = parseRichMessage(pending.mes)
     const b = parseRichMessage(stored.mes)

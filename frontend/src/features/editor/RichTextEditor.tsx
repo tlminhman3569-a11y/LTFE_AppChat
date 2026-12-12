@@ -1,5 +1,6 @@
 import { useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { KeyboardEvent } from 'react'
+import type { ReactNode } from 'react'
 import type { TextRun, TextSize } from '../../types/message'
 import { findTextEdit, formatAt, replaceRuns, sliceRuns } from './editRuns'
 import type { TextFormat } from './editRuns'
@@ -9,13 +10,14 @@ const sizes: TextSize[] = [12, 14, 16, 18, 24]
 const emojis = ['😊', '😂', '❤️', '👍', '🎉', '😢']
 
 interface Props {
+    attachmentPicker?: ReactNode
     draft: TextRun[]
     onChange: (runs: TextRun[]) => void
     onSend: () => void
     onComposingChange: (composing: boolean) => void
 }
 
-export default function RichTextEditor({ draft, onChange, onSend, onComposingChange }: Props) {
+export default function RichTextEditor({ draft, onChange, onSend, onComposingChange, attachmentPicker }: Props) {
     const input = useRef<HTMLDivElement>(null)
     const composing = useRef(false)
     const selection = useRef({ start: 0, end: 0 })
@@ -180,6 +182,7 @@ export default function RichTextEditor({ draft, onChange, onSend, onComposingCha
     return (
         <div className="rich-text-editor">
             <div className="chat-composer-toolbar" aria-label="Định dạng tin nhắn" role="group">
+                {attachmentPicker}
                 <button type="button" aria-label="In đậm" aria-pressed={format.bold}
                     onClick={() => applyFormat({ bold: !format.bold })}>B</button>
                 <button type="button" aria-label="In nghiêng" aria-pressed={format.italic}

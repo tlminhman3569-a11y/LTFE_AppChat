@@ -6,12 +6,12 @@ import RichTextEditor from '../editor/RichTextEditor'
 import './composer.css'
 
 export default function Composer({
-    conversation, draft, canSend, onDraftChange, onSend, imagePicker,
+    conversation, draft, canSend, onDraftChange, onSend, attachmentPicker, hasAttachment = false, attachmentUploading = false,
 }: ComposerProps) {
     const composing = useRef(false)
     const text = draft.map(run => run.text).join('')
     const preview = previewRichMessage(draft)
-    const sendDisabled = !canSend || !preview.valid
+    const sendDisabled = !canSend || attachmentUploading || (!preview.valid && !hasAttachment)
 
     function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault()
@@ -21,8 +21,8 @@ export default function Composer({
 
     return (
         <form className="chat-composer" onSubmit={handleSubmit}>
-            {imagePicker}
             <RichTextEditor
+                attachmentPicker={attachmentPicker}
                 draft={draft}
                 onComposingChange={value => { composing.current = value }}
                 onChange={runs => onDraftChange(conversation, runs)}
@@ -39,7 +39,7 @@ export default function Composer({
                         {!preview.valid && preview.remainingBytes >= 0 && text.trim() && ' Vui lòng giảm độ dài hoặc số đoạn.'}
                     </small>
                 )}
-                <button type="submit" disabled={sendDisabled}>Gửi</button>
+                <button type="submit" disabled={sendDisabled}>{attachmentUploading ? 'Đang tải…' : 'Gửi'}</button>
             </div>
         </form>
     )

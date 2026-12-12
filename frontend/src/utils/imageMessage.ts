@@ -1,6 +1,7 @@
 import type { ApiResult } from '../types/api'
 import { imageMessagePrefix, imageMimeTypes, maxImageBytes, maxImageMessageBytes } from '../types/media'
 import type { ImageMessageContent } from '../types/media'
+import type { TextRun } from '../types/message'
 import { isCloudinaryImageUrl } from './imageUrl'
 
 function isImageContent(value: unknown): value is ImageMessageContent {
@@ -18,6 +19,10 @@ function isImageContent(value: unknown): value is ImageMessageContent {
         && Number.isFinite(image.bytes) && image.bytes > 0 && image.bytes <= maxImageBytes
         && Number.isFinite(image.width) && image.width > 0
         && Number.isFinite(image.height) && image.height > 0
+        && (content.runs === undefined || (Array.isArray(content.runs) && content.runs.length <= 32
+            && content.runs.every(run => typeof run === 'object' && run !== null
+                && typeof run.text === 'string' && typeof run.bold === 'boolean' && typeof run.italic === 'boolean'
+                && [12, 14, 16, 18, 24].includes(run.size))))
 }
 
 export function parseImageMessage(mes: string): ImageMessageContent | null {
@@ -37,8 +42,9 @@ export function serializeImageMessage(content: ImageMessageContent): ApiResult<s
         return { status: 'error', error: { kind: 'parse', message: 'Thông tin ảnh không hợp lệ.' } }
     }
     const { url, publicId, mimeType, bytes, width, height } = content.image
+    const runs: TextRun[] = content.runs ?? []
     const json = JSON.stringify({ version: 1, type: 'image', clientMessageId: content.clientMessageId,
-        image: { url, publicId, mimeType, bytes, width, height } })
+        image: { url, publicId, mimeType, bytes, width, height }, ...(runs.length ? { runs } : {}) })
     const mes = imageMessagePrefix + json.replace(/[\u007f-\uffff]/g, unit =>
         '\\u' + unit.charCodeAt(0).toString(16).padStart(4, '0'))
     if (new TextEncoder().encode(mes).length > maxImageMessageBytes) {

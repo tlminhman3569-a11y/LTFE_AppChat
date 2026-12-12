@@ -21,7 +21,7 @@ import { createMessageId, serializeRichMessage, parseRichMessage } from '../util
 import { getLeaveRequest, subscribeLeaveRequests } from '../features/rooms/leaveRoomRequestState'
 import { getImagePermission } from '../features/rooms/roomImagePermission'
 import { useImageDrafts } from '../features/upload/useImageDrafts'
-import ImagePicker from '../features/upload/ImagePicker'
+import AttachmentPicker from '../features/upload/AttachmentPicker'
 import { parseImageMessage } from '../utils/imageMessage'
 
 export default function ChatLayout() {
@@ -161,14 +161,16 @@ export default function ChatLayout() {
                         username={selectedConversation.name} authStatus={authStatus} connectionStatus={connectionStatus} sessionGeneration={sessionGeneration}
                     /> : undefined}
                     draft={selectedConversation ? getDraft(selectedConversation) : []}
-                    imagePicker={selectedConversation && <ImagePicker
-                        {...imageDraft}
-                        canSend={canSendSelectedImage}
+                    attachmentPicker={selectedConversation && <AttachmentPicker
+                        image={imageDraft}
                         blockedReason={imageBlockReason}
+                        canSend={canSend && canSendSelectedImage}
+                        uploading={imageDraft?.uploading}
                         onSelect={file => images.select(selectedConversation, file)}
                         onRemove={() => images.remove(selectedConversation)}
-                        onSend={() => { void images.send(selectedConversation) }}
                     />}
+                    hasAttachment={Boolean(imageDraft?.file || imageDraft?.uploaded)}
+                    attachmentUploading={Boolean(imageDraft?.uploading)}
                     canSend={canSend}
                     onDraftChange={(conversation, draft) => {
                         setSendError('')
@@ -177,6 +179,10 @@ export default function ChatLayout() {
                     onSend={(conversation, draft) => {
                         if (!canSend || !currentUser || createConversationKey(conversation) !== conversationKey) return
                         setSendError('')
+                        if (imageDraft?.file || imageDraft?.uploaded) {
+                            void images.send(conversation, draft, () => clearDraft(conversation))
+                            return
+                        }
                         let outgoing: OutgoingMessage | undefined
                         try {
                             const retrySource = getRetrySource(conversation)
@@ -214,12 +220,14 @@ export default function ChatLayout() {
                             setSendError('Đang có bản nháp. Hãy xử lý bản nháp trước khi sửa tin này.')
                             return
                         }
-                        if (parseImageMessage(message.mes)) {
+                        const imageContent = parseImageMessage(message.mes)
+                        if (imageContent) {
                             if (imageDraft?.file || imageDraft?.uploaded) {
                                 setSendError('Đang có ảnh nháp. Hãy xử lý ảnh nháp trước khi thử lại.')
                                 return
                             }
                             images.restore(selectedConversation, message)
+                            updateDraft(selectedConversation, imageContent.runs ?? [], message)
                             return
                         }
                         const content = parseRichMessage(message.mes)

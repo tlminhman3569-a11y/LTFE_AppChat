@@ -20,6 +20,7 @@ export interface ImageMessageContent {
     type: 'image'
     clientMessageId: string
     image: UploadedImage
+    runs?: import('./message').TextRun[]
 }
 
 export type UploadResult =
