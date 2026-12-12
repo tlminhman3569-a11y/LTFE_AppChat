@@ -7,7 +7,10 @@ import type { UploadedImage } from '../../types/media'
 import { imageMimeTypes, maxImageBytes } from '../../types/media'
 import { createConversationKey } from '../../utils/conversationKey'
 import { createMessageId } from '../../utils/richMessage'
-import { serializeImageMessage } from '../../utils/imageMessage'
+import { parseImageMessage, serializeImageMessage } from '../../utils/imageMessage'
+import { matchesOutgoing } from '../../utils/matchesOutgoing'
+import type { OutgoingMessage } from '../../types/message'
+import { outgoingQueued, outgoingSendFailed } from '../../store/slices/messagesSlice'
 import { getLeaveRequest, subscribeLeaveRequests } from '../rooms/leaveRoomRequestState'
 import { getImageMembershipPermission, getImagePermission } from '../rooms/roomImagePermission'
 
@@ -17,6 +20,8 @@ interface ImageDraft {
     clientMessageId?: string
     uploaded?: UploadedImage
     uploadTask?: ReturnType<typeof createSessionUploadTask>
+    retrySource?: OutgoingMessage
+    retryConfirmed?: boolean
     uploading?: boolean
     notice?: string
     error?: string
@@ -77,14 +82,25 @@ export function useImageDrafts(sessionGeneration: number) {
     async function send(conversation: ConversationRef) {
         const key = createConversationKey(conversation)
         const draft = entries.current[key]
-        if (!draft?.file || draft.uploading || !canSendImage(conversation, sessionGeneration)) return
+        if ((!draft?.file && !draft?.uploaded) || draft.uploading || !canSendImage(conversation, sessionGeneration)) return
+        const retrySource = draft.retrySource
+        if (retrySource) {
+            const history = store.getState().messages[key]
+            if (history?.messages.some(message => matchesOutgoing(retrySource, message))) {
+                remove(conversation)
+                save(key, { sessionGeneration, notice: 'Ảnh này đã có bản lưu trong lịch sử, không gửi lại.' })
+                return
+            }
+            if (!draft.retryConfirmed && !window.confirm('Tin ảnh cũ có thể đã được lưu. Gửi lại có thể tạo tin trùng. Bạn vẫn muốn gửi lại cùng ảnh?')) return
+        }
         const uploadTask = createSessionUploadTask()
         if (!uploadTask.isCurrent()) {
             uploadTask.dispose()
             return
         }
-        const task = { ...draft, uploadTask, uploading: true, error: '', notice: '' }
+        const task: ImageDraft = { ...draft, uploadTask, uploading: true, retryConfirmed: false, error: '', notice: '' }
         save(key, task)
+        let outgoing: OutgoingMessage | undefined
         // Nếu mất quyền giữa upload, dừng tác vụ cũ ngay cả khi JOIN thành công
         // trước khi upload trả về. Người dùng phải chủ động bấm gửi lại.
         function stopIfBlocked() {
@@ -104,7 +120,10 @@ export function useImageDrafts(sessionGeneration: number) {
                 : await uploadTask.start(task.file!, conversation)
             // Bỏ kết quả của ảnh đã bỏ/thay hoặc tài khoản đã đổi; không đổi đích sang chat đang mở.
             if (entries.current[key] !== task || !uploadTask.isCurrent()) return
-            if (!result) return
+            if (!result) {
+                save(key, { ...task, uploading: false, error: 'Upload đã dừng. Ảnh nháp vẫn được giữ.' })
+                return
+            }
             if (result.status !== 'success') {
                 save(key, { ...task, uploading: false, error: result.error.message })
                 return
@@ -120,11 +139,18 @@ export function useImageDrafts(sessionGeneration: number) {
                 save(key, { ...task, uploading: false, error: encoded.error.message })
                 return
             }
+            const currentUser = store.getState().auth.currentUser
+            if (!currentUser) return
+            outgoing = { localId: task.clientMessageId!, clientMessageId: task.clientMessageId,
+                name: currentUser, kind: conversation.kind, to: conversation.name, mes: encoded.data,
+                sentAt: Date.now(), status: 'pending', attempts: (task.retrySource?.attempts ?? 0) + 1 }
+            store.dispatch(outgoingQueued({ conversation, message: outgoing }))
             sendText(conversation, encoded.data)
             remove(conversation)
-            save(key, { sessionGeneration, notice: 'Đã gửi yêu cầu gửi ảnh. Chưa xác nhận lưu trên máy chủ.' })
         } catch {
-            if (entries.current[key] === task && uploadTask.isCurrent()) save(key, { ...task, uploading: false,
+            if (outgoing) store.dispatch(outgoingSendFailed({ conversation, localId: outgoing.localId }))
+            if (entries.current[key] === task) save(key, { ...task, uploading: false,
+                retrySource: outgoing ?? task.retrySource,
                 error: 'Không gửi được ảnh. Ảnh nháp vẫn được giữ; không tự gửi lại.' })
         } finally {
             uploadTask.dispose()
@@ -133,12 +159,21 @@ export function useImageDrafts(sessionGeneration: number) {
         }
     }
 
+    function restore(conversation: ConversationRef, message: OutgoingMessage) {
+        const content = parseImageMessage(message.mes)
+        const { currentUser } = store.getState().auth
+        if (!content || message.name !== currentUser || message.kind !== conversation.kind || message.to !== conversation.name) return
+        if (entries.current[createConversationKey(conversation)]?.file || entries.current[createConversationKey(conversation)]?.uploaded) return
+        save(createConversationKey(conversation), { sessionGeneration, uploaded: content.image,
+            clientMessageId: content.clientMessageId, retrySource: message, retryConfirmed: true })
+    }
+
     return {
         get: (conversation: ConversationRef) => {
             const draft = drafts[createConversationKey(conversation)]
             return draft?.sessionGeneration === sessionGeneration ? draft : undefined
         },
-        hasAny: () => Object.values(drafts).some(draft => draft?.sessionGeneration === sessionGeneration && draft.file),
+        hasAny: () => Object.values(drafts).some(draft => draft?.sessionGeneration === sessionGeneration && (draft.file || draft.uploaded)),
         cancelUploads: () => {
             for (const [key, draft] of Object.entries(entries.current)) {
                 if (!draft?.uploading) continue
@@ -146,6 +181,6 @@ export function useImageDrafts(sessionGeneration: number) {
                 save(key as ConversationKey, { ...draft, uploading: false, error: 'Đã dừng upload. Ảnh nháp vẫn được giữ.' })
             }
         },
-        select, remove, send,
+        select, remove, send, restore,
     }
 }

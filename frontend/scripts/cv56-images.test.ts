@@ -49,8 +49,9 @@ beforeEach(() => {
     mocks.upload.mockReset().mockResolvedValue({ status: 'success', data: image })
     vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview')
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
+    vi.stubGlobal('window', { confirm: vi.fn(() => true) })
 })
-afterEach(() => { mocks.cleanup?.(); clearLeaveRequests(); vi.restoreAllMocks(); vi.unstubAllEnvs() })
+afterEach(() => { mocks.cleanup?.(); clearLeaveRequests(); vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals() })
 
 describe('CV56 — mã hóa tin ảnh theo hợp đồng CV55', () => {
     it('round trip đúng schema, escape Unicode và giữ clientMessageId', () => {

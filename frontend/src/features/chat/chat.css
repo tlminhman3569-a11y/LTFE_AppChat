@@ -34,19 +34,21 @@
     flex-direction: column;
     flex: 1 1 0;
     min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior-y: contain;
+    overflow: hidden;
 }
 
 .chat-history-area {
     position: relative;
     display: flex;
-    flex: 1 0 6rem;
-    min-height: 6rem;
+    flex: 1 1 0;
+    min-height: 0;
+    overflow: hidden;
 }
 
 .chat-history {
+    flex: 1 1 auto;
     width: 100%;
+    height: 100%;
     min-height: 0;
     overflow-y: auto;
     overflow-anchor: none;
@@ -140,18 +142,6 @@
     }
 }
 
-.chat-page .chat-pending {
-    max-height: min(9rem, 20%);
-    min-height: 0;
-    overflow-y: auto;
-    padding: 0 16px;
-    margin-top: 8px;
-    flex-shrink: 0;
-}
-
-.chat-body > button {
-    flex-shrink: 0;
-}
 .chat-image {
     display: grid;
     gap: 6px;

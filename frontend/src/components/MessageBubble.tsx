@@ -33,7 +33,7 @@ export default function MessageBubble({ message, currentUser, pending = false, p
             {pending ? <small>{pendingStatus === 'pending' ? 'Đang chờ xác nhận'
                 : pendingStatus === 'failed' ? 'Gửi thất bại' : 'Chưa xác nhận'}</small>
                 : message.createAt && <small>{message.createAt} · Giờ máy chủ</small>}
-            {!pending && isOwnMessage && message.deliveryStatus === 'saved' && <small>Đã lưu</small>}
+            {!pending && isOwnMessage && message.deliveryStatus === 'saved' && <small> · Đã lưu</small>}
             {onRetry && <button type="button" onClick={onRetry}>Sửa / thử lại</button>}
         </li>
     )
