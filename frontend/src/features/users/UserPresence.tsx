@@ -39,18 +39,18 @@ export default function UserPresence({ username, authStatus, connectionStatus, s
     }, [username, sessionGeneration, ready, retry])
 
     const text = !ready ? 'Không xác định (chưa kết nối)' : loading ? 'Đang kiểm tra...' :
-        presence.status === 'online' ? 'Online tại lần kiểm tra' :
-            presence.status === 'offline' ? 'Offline tại lần kiểm tra' : 'Không xác định'
+        presence.status === 'online' ? 'Đang trực tuyến tại thời điểm kiểm tra' :
+            presence.status === 'offline' ? 'Ngoại tuyến tại thời điểm kiểm tra' : 'Không xác định'
 
     return (
         <section className="cv43-presence" aria-label="Trạng thái người đang trò chuyện">
             <div className="cv43-presence-heading">
-                <h3>Trạng thái: {username}</h3>
+                <h3 className="cv43-presence-title">Trạng thái: {username}</h3>
                 <button type="button" disabled={!ready || loading} onClick={() => {
                     setResult({ username, sessionGeneration, presence: { status: 'unknown' }, loading: true })
                     setRetry(value => value + 1)
                 }}>
-                    Kiểm tra online
+                    Kiểm tra trạng thái
                 </button>
             </div>
             <p role="status">{text}</p>

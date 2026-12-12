@@ -34,10 +34,10 @@ export default function ConversationList({ conversations, selectedConversation, 
                             </span>
                             <span className="cv39-item-info">
                                 <strong>{conversation.name}</strong>
-                                <span>{isRoom ? 'Phòng chat' : 'Người dùng'}</span>
-                                {unread > 0 && <small>{unread} chưa xem</small>}
-                                {conversation.actionTime && <small>Hoạt động: {conversation.actionTime}</small>}
+                                <span>{isRoom ? 'Phòng chat' : 'Chat riêng'}</span>
+                                {conversation.actionTime && <small>Giờ máy chủ · {conversation.actionTime}</small>}
                             </span>
+                            {unread > 0 && <small className="cv39-unread">{unread} chưa xem</small>}
                         </button>
                     </li>
                 )

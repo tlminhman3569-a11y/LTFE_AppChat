@@ -58,21 +58,21 @@ export default function MemberList({
                 <p>Chủ phòng: <strong>{room.owner}</strong></p>
             )}
             {!room.ownerKnown && <p>Chưa xác định được chủ phòng.</p>}
-            <p role="status">Quyền phòng: {leaveRejection
+            <p className="cv48-member-rights" role="status">Quyền phòng: {leaveRejection
                 ? 'Cần xác minh (OUT_ROOM đã bị từ chối)'
                 : membershipConflict ? 'Chưa xác minh (dữ liệu thành viên không khớp)'
                     : room.membership === 'member' ? 'Thành viên (theo dữ liệu đã xác nhận trước đó)'
                         : room.membership === 'owner' ? 'Chủ phòng'
                             : room.membership === 'left' ? 'Đã rời phòng' : 'Chưa xác định'}</p>
             {membershipConflict && (
-                <p role="alert" style={{ color: '#b42318' }}>
+                <p className="cv48-state-error" role="alert" style={{ color: '#b42318' }}>
                     Thông tin thành viên từ máy chủ chưa khớp tài khoản sau khi tham gia phòng.
                     Quyền gửi ảnh vẫn bị khóa. Bấm Làm mới để đối chiếu; nếu vẫn không khớp,
                     báo người phụ trách API. Hệ thống không tự tham gia lại.
                 </p>
             )}
             {leaveRejection && (
-                <p role="alert" style={{ color: '#b42318' }}>
+                <p className="cv48-state-error" role="alert" style={{ color: '#b42318' }}>
                     Máy chủ từ chối OUT_ROOM: {leaveRejection}. Danh sách bên dưới lấy từ GET_ROOM_CHAT_MES,
                     không xác nhận quyền rời/gửi hiện tại. Có thể làm mới để đối chiếu hoặc chủ động chọn
                     “Tham gia phòng” ở danh sách hội thoại. Hệ thống không tự JOIN_ROOM.
@@ -86,9 +86,9 @@ export default function MemberList({
                 {loading ? 'Đang tải...' : error ? 'Thử lại' : 'Làm mới'}
             </button>
 
-            {loading && <p role="status">{members ? 'Đang làm mới danh sách...' : 'Đang tải thành viên...'}</p>}
+            {loading && <p className="cv48-state-info" role="status">{members ? 'Đang làm mới danh sách...' : 'Đang tải thành viên...'}</p>}
             {error && (
-                <p role="alert" style={{ color: '#b42318' }}>
+                <p className="cv48-state-error" role="alert" style={{ color: '#b42318' }}>
                     {error.message}
                     {members && ' Danh sách đang hiển thị có thể đã cũ.'}
                 </p>
@@ -128,7 +128,7 @@ export default function MemberList({
 
             {loadedAt && members && <p style={{ color: '#64748b' }}>Đã tải lúc {loadedAt}. Danh sách có thể thay đổi.</p>}
 
-            {isOwner && <p>Chủ phòng không thể tự rời phòng.</p>}
+            {isOwner && <p className="cv48-state-info">Bạn là chủ phòng. Theo quy tắc phòng, chủ phòng không được tự rời. Hệ thống chưa hỗ trợ chuyển chủ phòng.</p>}
             {hasLeft && <p>Bạn đã rời phòng này.</p>}
             <button
                 type="button"

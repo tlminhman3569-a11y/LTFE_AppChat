@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useImperativeHandle, useRef, useState } from 'react'
+import type { Ref } from 'react'
 import { conversationsEmpty, conversationsError, conversationsUnknown } from '../fixtures/conversations'
 import { getRecentConversations } from '../fixtures/mockServices'
 import RoomSearch from '../features/rooms/RoomSearch'
@@ -8,13 +9,11 @@ import { createRoom as createRoomApi, joinRoom as joinRoomApi } from '../service
 import type { Room } from '../types/room'
 import UserSearch from '../features/users/UserSearch'
 import UserLookup from '../features/users/UserLookup'
-import UserPresence from '../features/users/UserPresence'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import { conversationsForSidebar, refreshConversations } from '../store/slices/conversationsSlice'
 import { roomConfirmed, roomJoinUnconfirmed } from '../store/slices/roomsSlice'
 import type { ApiResult, ConversationKind, ConversationRef } from '../types/api'
 import type { OnSelectConversation, RecentConversation } from '../types/user'
-import { filterRecentConversations } from '../utils/filterRecentConversations'
 import { createConversationKey } from '../utils/conversationKey'
 import { resolveLookupConversation } from '../utils/resolveLookupConversation'
 import { applyConversationLoad } from '../utils/conversationLoadState'
@@ -22,15 +21,21 @@ import type { ConversationLoadState } from '../utils/conversationLoadState'
 import ConversationList from './ConversationList'
 import './ConversationSidebar.css'
 
-type SuggestionFilter = 'all' | ConversationKind
+type SuggestionFilter = ConversationKind
 type MockMode = 'api' | 'success' | 'empty' | 'error' | 'unknown'
 
+export interface ConversationSidebarHandle {
+    findUser: () => void
+    openRoom: (action: 'create' | 'join') => void
+}
+
 interface Props {
+    ref?: Ref<ConversationSidebarHandle>
     selectedConversation: ConversationRef | null
     onSelectConversation: OnSelectConversation
 }
 
-export default function ConversationSidebar({ selectedConversation, onSelectConversation }: Props) {
+export default function ConversationSidebar({ selectedConversation, onSelectConversation, ref }: Props) {
     const dispatch = useAppDispatch()
     const { authStatus, connectionStatus, currentUser, sessionGeneration } = useAppSelector(state => state.auth)
     const apiList = useAppSelector(state => state.conversations)
@@ -40,7 +45,7 @@ export default function ConversationSidebar({ selectedConversation, onSelectConv
     const [roomUpdate, setRoomUpdate] = useState<{ name: string; action: 'create' | 'join'; status: string; sessionGeneration: number } | null>(null)
     const [confirmedRoom, setConfirmedRoom] = useState<{ room: Room; sessionGeneration: number } | null>(null)
     const [confirmedRoomNames, setConfirmedRoomNames] = useState<{ sessionGeneration: number; names: string[] } | null>(null)
-    const [filter, setFilter] = useState<SuggestionFilter>('all')
+    const [filter, setFilter] = useState<SuggestionFilter>('people')
     const [mockMode, setMockMode] = useState<MockMode>('api')
     const [mockListState, setListState] = useState<ConversationLoadState>({ conversations: [], error: '' })
     const [mockLoading, setMockLoading] = useState(false)
@@ -98,7 +103,6 @@ export default function ConversationSidebar({ selectedConversation, onSelectConv
     const error = isMock
         ? mockListState.error
         : apiList.error || (disconnected ? 'Kết nối bị gián đoạn. Chưa thể cập nhật danh sách.' : '')
-    const suggestions = filterRecentConversations(conversations, query)
     const activeRoomDialog = roomDialog?.sessionGeneration === sessionGeneration ? roomDialog : null
     const currentRoomUpdate = roomUpdate?.sessionGeneration === sessionGeneration ? roomUpdate : null
     const activeRoomUpdate = currentRoomUpdate?.action === 'join' && currentRoomUpdate.status === 'success'
@@ -157,75 +161,97 @@ export default function ConversationSidebar({ selectedConversation, onSelectConv
         }
     }
 
+    const searchArea = useRef<HTMLDivElement>(null)
+    useImperativeHandle(ref, () => ({
+        findUser() {
+            setFilter('people')
+            // Focus after the selected tab has committed; no network request is made.
+            requestAnimationFrame(() => searchArea.current?.querySelector('input')?.focus())
+        },
+        openRoom(action) {
+            if (!isMock && authStatus === 'authenticated' && connectionStatus === 'connected') {
+                setRoomDialog({ action, sessionGeneration })
+            }
+        },
+    }), [authStatus, connectionStatus, isMock, sessionGeneration])
+
+    const suggestionContent = (
+        <div className="cv39-suggestions" aria-busy={loading}>
+            <p className="cv39-hint">Gợi ý từ hội thoại gần đây</p>
+            {loading ? <p className="cv39-notice" role="status">Đang tải danh sách gần đây để tạo gợi ý...</p>
+                : error ? <div className="cv39-notice cv39-error" role="alert">
+                        Không tải được dữ liệu gợi ý. Chưa thể xác định kết quả.
+                        <button type="button" onClick={retry}>Thử lại</button>
+                    </div>
+                    : !query.trim() ? <p className="cv39-hint">Gợi ý theo loại đã chọn ở trên.</p>
+                        : filter === 'people' ? <UserSearch conversations={conversations} query={query} selectedConversation={selectedConversation} onSelectConversation={onSelectConversation} />
+                            : <RoomSearch conversations={conversations} query={query} selectedConversation={selectedConversation} onSelectConversation={onSelectConversation} />}
+        </div>
+    )
+
     return (
         <aside className="chat-sidebar cv39-sidebar" aria-label="Danh sách hội thoại">
-            <div className="cv39-heading">
-                <h2>Hội thoại</h2>
-                <button type="button" onClick={retry} disabled={loading}>Làm mới</button>
-            </div>
-
-            {!isMock && authStatus === 'authenticated' && (
-                <div className="cv44-actions">
-                    <button type="button" disabled={connectionStatus !== 'connected'} onClick={() => setRoomDialog({ action: 'create', sessionGeneration })}>Tạo phòng</button>
-                    <button type="button" disabled={connectionStatus !== 'connected'} onClick={() => setRoomDialog({ action: 'join', sessionGeneration })}>Tham gia phòng</button>
+            <div className="cv39-search-area" ref={searchArea}>
+                <div className="cv39-heading">
+                    <h2>Hội thoại</h2>
+                    <button type="button" onClick={retry} disabled={loading}>Làm mới</button>
                 </div>
-            )}
-            {activeRoomUpdate && !activeRoomDialog && (
-                <p className="cv39-hint" role={activeRoomUpdate.status === 'unknown' ? 'alert' : 'status'}>
-                    {activeRoomUpdate.status === 'pending' ? 'Yêu cầu đang chờ phản hồi:'
-                        : activeRoomUpdate.status === 'unknown' ? 'Chưa rõ máy chủ đã xử lý yêu cầu:'
-                            : activeRoomUpdate.status === 'success' ? 'Máy chủ đã xác nhận:' : 'Yêu cầu thất bại:'}
-                    {' '}{activeRoomUpdate.action === 'create' ? 'Tạo' : 'Tham gia'} {activeRoomUpdate.name}
-                </p>
-            )}
-            {activeConfirmedRoom && !activeRoomDialog && (
-                <p className="cv39-hint" role="status">
-                    {activeConfirmedRoom.name}: {activeConfirmedRoom.membership === 'owner' ? 'Đã xác nhận tạo phòng (chủ phòng)' : 'Đã xác nhận tham gia phòng'}
-                </p>
-            )}
-
-            <label className="cv39-search-label" htmlFor="cv39-search">Tìm theo tên</label>
-            <input
-                id="cv39-search"
-                className="cv39-search"
-                type="search"
-                value={query}
-                onChange={event => setQuery(event.target.value)}
-                placeholder="Nhập một phần tên..."
-                autoComplete="off"
-            />
-            <p className="cv39-hint">Chỉ tìm trong hội thoại gần đây, không tìm trên toàn hệ thống.</p>
-            <p className="cv39-hint">Nguồn: {isMock ? 'Dữ liệu mẫu CV38' : 'GET_USER_LIST từ máy chủ'}</p>
-
-            {import.meta.env.DEV && (
-                <label className="cv39-demo-label">
-                    Thử trạng thái mock
-                    <select value={mockMode} onChange={event => changeMockMode(event.target.value as MockMode)}>
-                        <option value="api">API thật</option>
-                        <option value="success">Có dữ liệu</option>
-                        <option value="empty">Danh sách trống</option>
-                        <option value="error">Lỗi tải</option>
-                        <option value="unknown">Chưa xác định</option>
-                    </select>
-                </label>
-            )}
-
-            {!isMock && <UserLookup
-                currentUser={currentUser}
-                authStatus={authStatus}
-                connectionStatus={connectionStatus}
-                sessionGeneration={sessionGeneration}
-                onSelectConversation={selectLookupUser}
-            />}
-            {!isMock && selectedConversation?.kind === 'people' && (
-                <UserPresence
-                    key={`${sessionGeneration}:${connectionStatus}:${selectedConversation.name}`}
-                    username={selectedConversation.name}
+                <p className="cv39-search-label">Tìm trong:</p>
+                <div className="cv39-filters" role="group" aria-label="Lọc gợi ý">
+                    <button type="button" aria-pressed={filter === 'people'} onClick={() => setFilter('people')}>Người dùng</button>
+                    <button type="button" aria-pressed={filter === 'room'} onClick={() => setFilter('room')}>Phòng</button>
+                </div>
+                {!isMock && filter === 'people' ? <UserLookup
+                    key={sessionGeneration}
+                    currentUser={currentUser}
                     authStatus={authStatus}
                     connectionStatus={connectionStatus}
                     sessionGeneration={sessionGeneration}
-                />
-            )}
+                    initialName={query}
+                    onNameChange={setQuery}
+                    suggestions={suggestionContent}
+                    onSelectConversation={selectLookupUser}
+                /> : <>
+                    <label className="cv39-search-label" htmlFor="cv39-search">Tìm theo tên</label>
+                    <input id="cv39-search" className="cv39-search" type="search" value={query}
+                           onChange={event => setQuery(event.target.value)} placeholder="Chưa nhập" autoComplete="off" />
+                    {suggestionContent}
+                </>}
+                {!isMock && authStatus === 'authenticated' && (
+                    <div className="cv44-actions">
+                        <button type="button" disabled={connectionStatus !== 'connected'} onClick={() => setRoomDialog({ action: 'create', sessionGeneration })}>Tạo phòng</button>
+                        <button type="button" disabled={connectionStatus !== 'connected'} onClick={() => setRoomDialog({ action: 'join', sessionGeneration })}>Tham gia phòng</button>
+                    </div>
+                )}
+                {activeRoomUpdate && !activeRoomDialog && (
+                    <p className="cv39-hint cv39-notice" role={activeRoomUpdate.status === 'unknown' ? 'alert' : 'status'}>
+                        {activeRoomUpdate.status === 'pending' ? 'Yêu cầu đang chờ phản hồi:'
+                            : activeRoomUpdate.status === 'unknown' ? 'Chưa rõ máy chủ đã xử lý yêu cầu:'
+                                : activeRoomUpdate.status === 'success' ? 'Máy chủ đã xác nhận:' : 'Yêu cầu thất bại:'}
+                        {' '}{activeRoomUpdate.action === 'create' ? 'Tạo' : 'Tham gia'} {activeRoomUpdate.name}
+                    </p>
+                )}
+                {activeConfirmedRoom && !activeRoomDialog && (
+                    <p className="cv39-hint" role="status">
+                        {activeConfirmedRoom.name}: {activeConfirmedRoom.membership === 'owner' ? 'Đã xác nhận tạo phòng (chủ phòng)' : 'Đã xác nhận tham gia phòng'}
+                    </p>
+                )}
+                {import.meta.env.DEV && (
+                    <details className="cv39-dev-tools">
+                        <summary>Kiểm thử (DEV)</summary>
+                        <p className="cv39-hint">Nguồn: {isMock ? 'Dữ liệu mẫu CV38' : 'GET_USER_LIST từ máy chủ'}</p>
+                        <label className="cv39-demo-label">Thử trạng thái mock
+                            <select value={mockMode} onChange={event => changeMockMode(event.target.value as MockMode)}>
+                                <option value="api">API thật</option>
+                                <option value="success">Có dữ liệu</option>
+                                <option value="empty">Danh sách trống</option>
+                                <option value="error">Lỗi tải</option>
+                                <option value="unknown">Chưa xác định</option>
+                            </select>
+                        </label>
+                    </details>
+                )}
+            </div>
 
             {leftRooms.length > 0 && (
                 <section className="cv39-section" aria-label="Phòng đã rời">
@@ -275,26 +301,6 @@ export default function ConversationSidebar({ selectedConversation, onSelectConv
 
                 {conversations.length > 0 && (
                     <>
-                        <section className="cv39-section" aria-label="Gợi ý gần đây">
-                            <h3>Gợi ý tìm kiếm</h3>
-                            <div className="cv39-filters" role="group" aria-label="Lọc gợi ý">
-                                <button type="button" aria-pressed={filter === 'all'} onClick={() => setFilter('all')}>Tất cả</button>
-                                <button type="button" aria-pressed={filter === 'people'} onClick={() => setFilter('people')}>Người dùng</button>
-                                <button type="button" aria-pressed={filter === 'room'} onClick={() => setFilter('room')}>Phòng</button>
-                            </div>
-                            {!query.trim() ? (
-                                <p className="cv39-hint">Nhập tên để xem gợi ý từ dữ liệu gần đây.</p>
-                            ) : filter === 'people' ? (
-                                <UserSearch conversations={conversations} query={query} selectedConversation={selectedConversation} onSelectConversation={onSelectConversation} />
-                            ) : filter === 'room' ? (
-                                <RoomSearch conversations={conversations} query={query} selectedConversation={selectedConversation} onSelectConversation={onSelectConversation} />
-                            ) : suggestions.length > 0 ? (
-                                <ConversationList conversations={suggestions} selectedConversation={selectedConversation} onSelectConversation={onSelectConversation} />
-                            ) : (
-                                <p className="cv39-empty">Không có gợi ý phù hợp trong dữ liệu gần đây. Không thể kết luận người hoặc phòng không tồn tại.</p>
-                            )}
-                        </section>
-
                         <section className="cv39-section" aria-label="Tất cả hội thoại">
                             <div className="cv39-section-heading">
                                 <h3>Tất cả hội thoại</h3>
@@ -308,7 +314,7 @@ export default function ConversationSidebar({ selectedConversation, onSelectConv
             {activeRoomDialog?.action === 'create' && (
                 <CreateRoom
                     createRoom={createRoomApi}
-                    initialName={query.trim()}
+                    initialName={filter === 'room' ? query.trim() : ''}
                     onClose={() => setRoomDialog(null)}
                     onCreated={onRoomConfirmed}
                     onRequestChange={update => onRoomRequestChange('create', update)}
@@ -317,7 +323,10 @@ export default function ConversationSidebar({ selectedConversation, onSelectConv
             {activeRoomDialog?.action === 'join' && (
                 <JoinRoom
                     joinRoom={joinRoomApi}
-                    initialName={activeRoomDialog.initialName ?? query.trim()}
+                    initialName={activeRoomDialog.initialName ?? (filter === 'room' ? query.trim() : '')}
+                    rejoining={Boolean(activeRoomDialog.initialName && leftRooms.includes(activeRoomDialog.initialName))}
+                    existingRoomNames={conversations.filter(item => item.kind === 'room').map(item => item.name)}
+                    onOpenExisting={onSelectConversation}
                     onClose={() => setRoomDialog(null)}
                     onJoined={onRoomConfirmed}
                     onRequestChange={update => onRoomRequestChange('join', update)}

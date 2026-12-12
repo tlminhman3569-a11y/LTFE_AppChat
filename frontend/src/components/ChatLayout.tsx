@@ -1,5 +1,5 @@
 import { sameTextRuns } from '../utils/matchesOutgoing'
-import { useEffect, useEffectEvent, useState, useSyncExternalStore } from 'react'
+import { useEffect, useEffectEvent, useState, useSyncExternalStore, useRef } from 'react'
 import { useSocket } from '../hooks/useSocket'
 import { retrySocketConnection } from '../features/auth/reconnectSession'
 import { sendText, subscribeToMessages } from '../services/chatApi'
@@ -9,6 +9,8 @@ import LogoutDialog from '../features/auth/LogoutDialog'
 import { useAppDispatch, useAppSelector } from '../store/hooks'
 import type { ConversationRef } from '../types/api'
 import ConversationSidebar from './ConversationSidebar'
+import type { ConversationSidebarHandle } from './ConversationSidebar'
+import UserPresence from '../features/users/UserPresence'
 import ChatPage from '../features/chat/ChatPage'
 import RoomMembersPanel from '../features/rooms/RoomMembersPanel'
 import { useChatDrafts } from '../features/chat/useChatDrafts'
@@ -27,6 +29,7 @@ export default function ChatLayout() {
     const { connectionStatus, reconnectCount, canUseSocket } = useSocket()
     const [selectedConversation, setSelectedConversation] = useState<ConversationRef | null>(null)
 
+    const sidebarRef = useRef<ConversationSidebarHandle>(null)
     const [showLogoutDialog, setShowLogoutDialog] = useState(false)
     const [isLoggingOut, setIsLoggingOut] = useState(false)
     const { checkHistory } = useOutgoingMessages()
@@ -121,7 +124,7 @@ export default function ChatLayout() {
                 <LogoutDialog onCancel={() => setShowLogoutDialog(false)} onConfirm={handleLogout} />
             )}
             <div inert={isLoggingOut} className={`chat-columns${selectedConversation ? ' has-conversation' : ''}`}>
-                <ConversationSidebar selectedConversation={selectedConversation} onSelectConversation={selectConversation} />
+                <ConversationSidebar selectedConversation={selectedConversation} onSelectConversation={selectConversation} ref={sidebarRef} />
                 <ChatPage
                     conversation={selectedConversation}
                     conversationKey={conversationKey}
@@ -130,6 +133,13 @@ export default function ChatLayout() {
                     connectionStatus={connectionStatus}
                     sessionGeneration={sessionGeneration}
                     reconnectCount={reconnectCount}
+                    conversationSubtitle={selectedConversation?.kind === 'room' && roomPermission?.room.membersKnown && Array.isArray(roomPermission.room.members)
+                        ? `Phòng chat · ${roomPermission.room.members.length} thành viên` : undefined}
+                    emptyActions={<div className="cv39-welcome-actions">
+                        <button type="button" onClick={() => sidebarRef.current?.findUser()}>Tìm người dùng</button>
+                        <button type="button" disabled={!canUseSocket} onClick={() => sidebarRef.current?.openRoom('create')}>Tạo phòng</button>
+                        <button type="button" disabled={!canUseSocket} onClick={() => sidebarRef.current?.openRoom('join')}>Tham gia phòng</button>
+                    </div>}
                     headerActions={selectedConversation?.kind === 'room' ? (
                         <RoomMembersPanel
                             key={`${sessionGeneration}:${selectedConversation.name}`}
@@ -145,7 +155,10 @@ export default function ChatLayout() {
                                 setSelectedConversation(previous => previous?.kind === 'room' && previous.name === conversation.name ? null : previous)
                             }}
                         />
-                    ) : undefined}
+                    ) : selectedConversation?.kind === 'people' ? <UserPresence
+                        key={`${sessionGeneration}:${connectionStatus}:${selectedConversation.name}`}
+                        username={selectedConversation.name} authStatus={authStatus} connectionStatus={connectionStatus} sessionGeneration={sessionGeneration}
+                    /> : undefined}
                     draft={selectedConversation ? getDraft(selectedConversation) : []}
                     imagePicker={selectedConversation && <ImagePicker
                         {...imageDraft}

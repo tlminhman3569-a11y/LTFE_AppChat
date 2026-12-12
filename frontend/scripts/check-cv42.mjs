@@ -246,7 +246,10 @@ check('Sidebar co canh bao stale va Thu lai', () => {
     assert.match(sidebarCode, /onClick=\{retry\}>Thử lại/)
 })
 check('Sidebar loc goi y nhung tat ca van du hai loai', () => {
-    assert.match(sidebarCode, /filterRecentConversations\(conversations, query\)/)
+    assert.match(sidebarCode, /<UserSearch conversations=\{conversations\} query=\{query\}/)
+    assert.match(sidebarCode, /<RoomSearch conversations=\{conversations\} query=\{query\}/)
+    assert.match(readSource('../src/features/users/UserSearch.tsx'), /filterRecentConversations\(conversations, query, 'people'\)/)
+    assert.match(readSource('../src/features/rooms/RoomSearch.tsx'), /filterRecentConversations\(conversations, query, 'room'\)/)
     assert.match(sidebarCode, /<ConversationList conversations=\{conversations\}/)
 })
 check('Khong thay doi onSelectConversation va ChatPage', () => {
