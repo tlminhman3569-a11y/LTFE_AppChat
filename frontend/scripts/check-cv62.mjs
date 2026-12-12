@@ -35,39 +35,11 @@ let store, state, ref, cleanup, hook, sendCalls, uploadCalls, upload, id = 0
 const fakeReact = { useRef: initial => ref ??= { current: initial }, useState: initial => [state ??= initial, value => { state = value }], useEffect: effect => { cleanup ??= effect() } }
 const uploadAdapter = { uploadImage: (f, signal) => { uploadCalls.push({ f, signal }); return upload() } }
 const uploadTasks = load('features/upload/uploadTask.ts', { '../../services/uploadApi': uploadAdapter })
-const storeAdapter = {
-    getState: () => store.getState(),
-    subscribe: callback => store.subscribe(callback),
-    dispatch: action => store.dispatch(action),
-}
 const sessionUploads = load('features/upload/sessionUploadTask.ts', {
-    '../../store': { store: storeAdapter },
+    '../../store': { store: { getState: () => store.getState(), subscribe: cb => store.subscribe(cb) } },
     './uploadTask': uploadTasks,
 })
-const messageActions = {
-    outgoingQueued: toolkit.createAction('messages/outgoingQueued'),
-    outgoingSendFailed: toolkit.createAction('messages/outgoingSendFailed'),
-}
-const richMessage = load('utils/richMessage.ts', { '../types/message': load('types/message.ts') })
-const outgoingMatcher = load('utils/matchesOutgoing.ts', {
-    '../types/message': {},
-    './richMessage': richMessage,
-    './imageMessage': encoding,
-})
-const hookModule = load('features/upload/useImageDrafts.ts', {
-    react: fakeReact,
-    '../../store': { store: storeAdapter },
-    './sessionUploadTask': sessionUploads,
-    '../../services/chatApi': { sendText: (conversation, mes) => sendCalls.push({ conversation, mes }) },
-    '../../types/media': media,
-    '../../utils/conversationKey': keys,
-    '../../utils/richMessage': { createMessageId: () => (++id).toString(16).padStart(32, '0') },
-    '../../utils/imageMessage': encoding,
-    '../../utils/matchesOutgoing': outgoingMatcher,
-    '../../store/slices/messagesSlice': messageActions,
-    '../rooms/leaveRoomRequestState': leave,
-    '../rooms/roomImagePermission': permission,
-})
+const hookModule = load('features/upload/useImageDrafts.ts', { react: fakeReact, '../../store': { store: { getState: () => store.getState(), subscribe: cb => store.subscribe(cb) } }, './sessionUploadTask': sessionUploads, '../../services/chatApi': { sendText: (conversation, mes) => sendCalls.push({ conversation, mes }) }, '../../types/media': media, '../../utils/conversationKey': keys, '../../utils/richMessage': { createMessageId: () => (++id).toString(16).padStart(32, '0') }, '../../utils/imageMessage': encoding, '../rooms/leaveRoomRequestState': leave, '../rooms/roomImagePermission': permission })
 const gen = () => store.getState().auth.sessionGeneration
 const confirm = (conversation = room, membership = 'member') => store.dispatch(rooms.roomConfirmed(roomData(conversation, membership)))
 const block = (conversation = room) => store.dispatch(rooms.roomJoinUnconfirmed({ name: conversation.name, sessionGeneration: gen() }))
@@ -127,7 +99,7 @@ const leaveComponent = load('features/rooms/LeaveRoom.tsx', {
 await test('RoomMembersPanel cảnh báo ảnh nháp; bấm Hủy thật trong component không OUT, giữ file và ID', () => {
     confirm(); hook().select(room, file); const before = draft(); let closed = false, out = 0, removed = 0
     const Panel = load('features/rooms/RoomMembersPanel.tsx', {
-        react: { useState: () => [true, value => { if (!value) closed = true }] }, 'react/jsx-runtime': jsxRuntime,
+        react: { useEffect: () => {}, useId: () => 'members-test', useRef: () => ({ current: null }), useSyncExternalStore: () => true, useState: () => [true, value => { if (!value) closed = true }] }, 'react/jsx-runtime': jsxRuntime,
         '../../store/hooks': { useAppDispatch: () => store.dispatch, useAppSelector: selector => selector({ ...store.getState(), messages: {} }) },
         '../../store/slices/roomsSlice': rooms, '../../services/roomsApi': { leaveRoom: async () => { out++ } },
         './LeaveRoom': { default: leaveComponent }, '../../utils/conversationKey': keys, './MemberList': { default: 'MemberList' }, './room-mobile.css': {},

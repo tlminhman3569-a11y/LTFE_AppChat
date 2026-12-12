@@ -112,20 +112,21 @@ export default function CreateRoom({
                 </div>
                 <form onSubmit={submit} style={{ display: 'grid', gap: 18, marginTop: 24 }}>
                     <label style={{ display: 'grid', gap: 9, fontWeight: 600 }}>
-                        Tên phòng
+                        Tên phòng chính xác
                         <input
                             value={name}
                             onChange={event => {
                                 setName(event.target.value)
                                 setInputError('')
                             }}
-                            placeholder="Nhập tên phòng..."
+                            placeholder="Chưa nhập"
+                            aria-invalid={Boolean(inputError || status === 'error') || undefined}
                             disabled={locked}
                             autoComplete="off"
                             style={{ boxSizing: 'border-box', width: '100%', padding: '12px 14px', borderRadius: 9, border: '1px solid #cbd5e1', fontSize: 16 }}
                         />
                     </label>
-                    <p style={{ margin: 0, fontSize: 15 }}>Chỉ khi bấm Tạo phòng mới gửi yêu cầu. Đóng form không hủy yêu cầu đã gửi.</p>
+                    <p style={{ margin: 0, fontSize: 15 }}>Bạn sẽ là chủ phòng sau khi tạo thành công. Đóng form không hủy yêu cầu đã gửi.</p>
                     {status === 'pending' && <p role="status">Đang chờ phản hồi. Bạn không thể gửi lại cùng tên phòng lúc này.</p>}
                     {(inputError || (request?.message && status !== 'pending')) && (
                         <p role={status === 'success' ? 'status' : 'alert'} style={{ margin: 0, color: status === 'success' ? '#166534' : '#b42318' }}>

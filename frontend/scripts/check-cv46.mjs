@@ -306,7 +306,7 @@ const panelStore = {
     messages: {},
 }
 const Panel = load('features/rooms/RoomMembersPanel.tsx', {
-    react: { useState: initial => { const i = hookIndex++; return [componentStates[i] ?? initial, next => { componentStates[i] = next }] } },
+    react: { useEffect: () => {}, useId: () => 'members-test', useRef: () => ({ current: null }), useSyncExternalStore: () => true, useState: initial => { const i = hookIndex++; return [componentStates[i] ?? initial, next => { componentStates[i] = next }] } },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     '../../store/hooks': { useAppDispatch: () => action => dispatches.push(action), useAppSelector: sel => sel(panelStore) },
     '../../store/slices/roomsSlice': {

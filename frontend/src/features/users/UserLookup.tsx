@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import type { FormEvent } from 'react'
+import type { FormEvent, ReactNode } from 'react'
 import { checkExists } from '../../services/usersApi'
 import type { AuthStatus, ConnectionStatus } from '../../types/api'
 import type { OnSelectConversation } from '../../types/user'
@@ -10,12 +10,15 @@ interface Props {
     connectionStatus: ConnectionStatus
     sessionGeneration: number
     onSelectConversation: OnSelectConversation
+    initialName?: string
+    onNameChange?: (name: string) => void
+    suggestions?: ReactNode
 }
 
 type Notice = { kind: 'success' | 'error' | 'unknown'; message: string } | null
 
-export default function UserLookup({ currentUser, authStatus, connectionStatus, sessionGeneration, onSelectConversation }: Props) {
-    const [username, setUsername] = useState('')
+export default function UserLookup({ currentUser, authStatus, connectionStatus, sessionGeneration, onSelectConversation, initialName = '', onNameChange, suggestions }: Props) {
+    const [username, setUsername] = useState(initialName)
     const [checking, setChecking] = useState(false)
     const [notice, setNotice] = useState<Notice>(null)
     const requestId = useRef(0)
@@ -73,27 +76,32 @@ export default function UserLookup({ currentUser, authStatus, connectionStatus, 
 
     return (
         <section className="cv43-lookup" aria-label="Tra cứu tài khoản chính xác">
-            <h3>Tra cứu người dùng</h3>
+            {!onNameChange && <h3>Tra cứu người dùng</h3>}
             <form onSubmit={handleCheck}>
-                <label htmlFor="cv43-username">Tên đăng nhập chính xác</label>
+                <label htmlFor="cv43-username">{onNameChange ? 'Tìm theo tên' : 'Tên đăng nhập chính xác'}</label>
                 <input
                     id="cv43-username"
+                    className="cv39-search"
                     value={username}
                     onChange={event => {
                         requestId.current += 1
                         setUsername(event.target.value)
+                        onNameChange?.(event.target.value)
                         setChecking(false)
                         setNotice(null)
                     }}
                     autoComplete="off"
-                    placeholder="Nhập username đầy đủ..."
+                    placeholder="Chưa nhập"
+                    aria-invalid={notice?.kind === 'error' || undefined}
                 />
+                {suggestions}
+                {checking && <p className="cv43-feedback" role="status">Đang kiểm tra người dùng {username.trim()}...</p>}
+                {notice && <p className={`cv43-feedback cv43-${notice.kind}`} role={notice.kind === 'success' ? 'status' : 'alert'}>{notice.message}</p>}
                 <button type="submit" disabled={checking || !currentUser || authStatus !== 'authenticated' || connectionStatus !== 'connected'}>
                     {checking ? 'Đang kiểm tra...' : 'Kiểm tra người dùng'}
                 </button>
             </form>
             <p className="cv39-hint">Chỉ kiểm tra khi bấm nút, không dò tài khoản theo từng ký tự.</p>
-            {notice && <p className={`cv43-feedback cv43-${notice.kind}`} role={notice.kind === 'success' ? 'status' : 'alert'}>{notice.message}</p>}
         </section>
     )
 }

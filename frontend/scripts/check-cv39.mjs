@@ -106,7 +106,7 @@ check('ChatLayout gan sidebar CV39 thay cho placeholder', () => {
 
 check('ChatLayout giu callback va hoi thoai dang chon', () => {
     assert.match(layout, /selectedConversation=\{selectedConversation\}/)
-    assert.match(layout, /onSelectConversation=\{setSelectedConversation\}/)
+    assert.match(layout, /onSelectConversation=\{selectConversation\}/)
 })
 
 check('Goi y dung fixture CV38 va ca hai component CV39', () => {
@@ -116,7 +116,8 @@ check('Goi y dung fixture CV38 va ca hai component CV39', () => {
 })
 
 check('Loc chi anh huong goi y, khong anh huong tat ca hoi thoai', () => {
-    assert.match(sidebar, /filterRecentConversations\(conversations, query\)/)
+    assert.match(sidebar, /<UserSearch conversations=\{conversations\} query=\{query\}/)
+    assert.match(sidebar, /<RoomSearch conversations=\{conversations\} query=\{query\}/)
     assert.match(sidebar, /<ConversationList conversations=\{conversations\}/)
 })
 

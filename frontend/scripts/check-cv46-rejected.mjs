@@ -114,7 +114,7 @@ const panelActions = {
     roomLeaveUncertain: payload => ({ type: 'uncertain', payload }),
 }
 const Panel = load('features/rooms/RoomMembersPanel.tsx', {
-    react: { useState: init => [states[stateIndex] ?? init, v => { states[stateIndex] = v; stateIndex++ }] },
+    react: { useEffect: () => {}, useId: () => 'members-test', useRef: () => ({ current: null }), useSyncExternalStore: () => true, useState: init => [states[stateIndex] ?? init, v => { states[stateIndex] = v; stateIndex++ }] },
     'react/jsx-runtime': { jsx, jsxs: jsx },
     '../../store/hooks': { useAppDispatch: () => action => { dispatches.push(action); return action }, useAppSelector: selector => selector(panelState) },
     '../../store/slices/roomsSlice': panelActions,

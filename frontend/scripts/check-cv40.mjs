@@ -44,7 +44,7 @@ for (const [label, component, action] of [['Tạo', 'CreateRoom', 'create'], ['T
         ['lỗi server giữ tên và cho phép sửa', [/const \[name, setName\] = useState\(initialName\)/, /const locked = status === 'pending' \|\| status === 'unknown' \|\| status === 'success'/]],
         ['timeout giữ unknown và không tự gửi lại', [/useSyncExternalStore/, /status === 'unknown'/]],
         ['request ném lỗi không coi là thất bại chắc chắn', [/sendRoomRequest/, /roomRequestState/]],
-        ['thành công chỉ gọi callback sau submit', [/if \(result\?\.status === 'success' && isOpen\.current\)/, /onSelectConversation\?\.\(\{ kind: 'room', name: result\.data\.name \}\)/]],
+        ['thành công chỉ gọi callback sau submit', [...(action === 'join' ? [/if \(result\?\.status === 'success' && result\.data\.name === roomName\)/, /onJoined\?\.\(result\.data, isOpen\.current\)/, /if \(isOpen\.current\) \{/] : [/if \(result\?\.status === 'success' && isOpen\.current\)/]), /onSelectConversation\?\.\(\{ kind: 'room', name: result\.data\.name \}\)/]],
         ['popup co giãn cho desktop/mobile', [/width: 'min\(100%, 560px\)'/, /padding: 'clamp\(20px, 5vw, 32px\)'/]],
     ]
     for (const [labelPart, regexes] of patterns) {
