@@ -13,6 +13,7 @@ import { sessionStarted, sessionCleared, connectionStatusChanged, sessionReconne
 import { outgoingExpired, reconcileOutgoing, fetchHistoryPage } from '../src/store/slices/messagesSlice'
 import { createConversationKey } from '../src/utils/conversationKey'
 import { parseImageMessage } from '../src/utils/imageMessage'
+import { previewRichMessage } from '../src/utils/richMessage'
 import type { UploadResult } from '../src/types/media'
 
 vi.mock('../src/services/uploadApi', () => ({ uploadImage: vi.fn() }))
@@ -97,6 +98,28 @@ it('chữ vượt giới hạn thì không bắt đầu upload ảnh', async () 
     expect(upload).not.toHaveBeenCalled()
     expect(api.get(conversation)?.file).toBe(file)
     expect(api.get(conversation)?.error).toContain('Hãy rút ngắn')
+})
+
+it('caption hợp lệ với tin chữ nhưng vượt giới hạn gói tin ảnh thì không upload', async () => {
+    await select()
+    const caption = [{ text: 'a'.repeat(999), bold: false, italic: false, size: 16 as const }]
+    expect(previewRichMessage(caption).valid).toBe(true)
+
+    await act(async () => { await api.send(conversation, caption) })
+
+    expect(upload).not.toHaveBeenCalled()
+    expect(api.get(conversation)?.file).toBe(file)
+    expect(api.get(conversation)?.error).toContain('1.900 byte')
+})
+
+it('bản nháp chỉ có khoảng trắng được xử lý như gửi ảnh không kèm caption', async () => {
+    await select()
+    const whitespace = [{ text: ' \n '.repeat(300), bold: false, italic: false, size: 16 as const }]
+
+    await act(async () => { await api.send(conversation, whitespace) })
+
+    expect(upload).toHaveBeenCalledOnce()
+    expect(parseImageMessage(pending()[0].mes)?.runs).toBeUndefined()
 })
 
 it('lỗi socket giữ ảnh đã upload; hủy cảnh báo không gửi, đồng ý giữ mã và không upload lại', async () => {

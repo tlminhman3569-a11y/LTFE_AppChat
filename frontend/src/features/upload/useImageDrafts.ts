@@ -7,7 +7,7 @@ import type { UploadedImage } from '../../types/media'
 import { imageMimeTypes, maxImageBytes } from '../../types/media'
 import { createConversationKey } from '../../utils/conversationKey'
 import { createMessageId, previewRichMessage } from '../../utils/richMessage'
-import { parseImageMessage, serializeImageMessage } from '../../utils/imageMessage'
+import { parseImageMessage, preflightImageMessage, serializeImageMessage } from '../../utils/imageMessage'
 import { matchesOutgoing } from '../../utils/matchesOutgoing'
 import type { OutgoingMessage, TextRun } from '../../types/message'
 import { outgoingQueued, outgoingSendFailed } from '../../store/slices/messagesSlice'
@@ -84,8 +84,14 @@ export function useImageDrafts(sessionGeneration: number) {
         const draft = entries.current[key]
         if ((!draft?.file && !draft?.uploaded) || draft.uploading || !canSendImage(conversation, sessionGeneration)) return
         const hasText = runs.some(run => run.text.trim())
-        if (hasText && !previewRichMessage(runs).valid) {
+        const captionRuns = hasText ? runs : []
+        if (hasText && !previewRichMessage(captionRuns).valid) {
             save(key, { ...draft, error: 'Nội dung vượt giới hạn hoặc không hợp lệ. Hãy rút ngắn phần chữ trước khi gửi ảnh.' })
+            return
+        }
+        const preflight = preflightImageMessage(draft.clientMessageId ?? '', captionRuns)
+        if (preflight.status !== 'success') {
+            save(key, { ...draft, error: preflight.error.message })
             return
         }
         const retrySource = draft.retrySource
@@ -139,7 +145,7 @@ export function useImageDrafts(sessionGeneration: number) {
                 return
             }
             const encoded = serializeImageMessage({ version: 1, type: 'image',
-                clientMessageId: task.clientMessageId!, image: result.data, runs })
+                clientMessageId: task.clientMessageId!, image: result.data, runs: captionRuns })
             if (encoded.status !== 'success') {
                 save(key, { ...task, uploading: false, error: encoded.error.message })
                 return

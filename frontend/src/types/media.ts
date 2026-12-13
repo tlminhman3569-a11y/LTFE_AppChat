@@ -2,6 +2,9 @@ export type ImageMimeType = 'image/jpeg' | 'image/png' | 'image/webp'
 
 export const maxImageBytes = 5 * 1024 * 1024
 export const imageMimeTypes: ImageMimeType[] = ['image/jpeg', 'image/png', 'image/webp']
+// Bound serialized metadata so image messages can be checked before upload.
+export const maxImageUrlJsonBytes = 512
+export const maxImagePublicIdJsonBytes = 128
 
 export const imageMessagePrefix = 'APPCHAT_IMAGE_V1'
 export { maxMessageBytes as maxImageMessageBytes } from './message'
