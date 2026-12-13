@@ -1,4 +1,4 @@
-import { sameTextRuns } from '../utils/matchesOutgoing'
+import { matchesOutgoing, sameTextRuns } from '../utils/matchesOutgoing'
 import { useEffect, useEffectEvent, useState, useSyncExternalStore, useRef } from 'react'
 import { useSocket } from '../hooks/useSocket'
 import { retrySocketConnection } from '../features/auth/reconnectSession'
@@ -23,6 +23,9 @@ import { getImagePermission } from '../features/rooms/roomImagePermission'
 import { useImageDrafts } from '../features/upload/useImageDrafts'
 import ImagePicker from '../features/upload/ImagePicker'
 import { parseImageMessage } from '../utils/imageMessage'
+import { store } from '../store'
+import { refreshRoomMembers } from '../store/slices/roomsSlice'
+import { syncRoomAfterImage } from '../features/rooms/roomSync'
 
 export default function ChatLayout() {
     const dispatch = useAppDispatch()
@@ -37,7 +40,7 @@ export default function ChatLayout() {
     const histories = useAppSelector(state => state.messages)
     const [sendError, setSendError] = useState('')
     const { getDraft, getRetrySource, updateDraft, hasAnyDraft, hasDraft, clearDraft } = useChatDrafts()
-    const images = useImageDrafts(sessionGeneration)
+    const images = useImageDrafts(sessionGeneration, syncRoomAfterImage)
     const imageDraft = selectedConversation ? images.get(selectedConversation) : undefined
     const conversationKey = selectedConversation ? createConversationKey(selectedConversation) : null
     const roomPermission = useAppSelector(state => selectedConversation?.kind === 'room' && conversationKey
@@ -51,6 +54,9 @@ export default function ChatLayout() {
         || (selectedConversation?.kind === 'room'
             && (roomMembership === 'member' || roomMembership === 'owner')
             && !roomPermission?.leaveRejected
+            && !roomPermission?.leaveUncertain
+            && !roomPermission?.joinUnconfirmed
+            && !roomPermission?.membershipConflict
             && leaveRequest?.status !== 'pending' && leaveRequest?.status !== 'unknown'
             && leaveRequest?.status !== 'success'))
 
@@ -65,7 +71,19 @@ export default function ChatLayout() {
         }))
     })
 
-    const checkOwnMessage = useEffectEvent((conversation: ConversationRef) => { void checkHistory(conversation) })
+    const checkOwnMessage = useEffectEvent((conversation: ConversationRef, message: Message) => {
+        void checkHistory(conversation)
+        if (parseImageMessage(message.mes)) syncRoomAfterImage(conversation, sessionGeneration)
+    })
+
+    const selectedRoomName = selectedConversation?.kind === 'room' ? selectedConversation.name : undefined
+    useEffect(() => {
+        if (!selectedRoomName || !canUseSocket || isLoggingOut) return
+        const entry = store.getState().rooms.byKey[createConversationKey({ kind: 'room', name: selectedRoomName })]
+        if (entry && !entry.loadedAt && entry.room.membership !== 'left') {
+            void dispatch(refreshRoomMembers({ name: selectedRoomName, sessionGeneration }))
+        }
+    }, [selectedRoomName, canUseSocket, isLoggingOut, reconnectCount, sessionGeneration, dispatch])
 
     useEffect(() => {
         if (!currentUser || !canUseSocket || isLoggingOut) return
@@ -74,12 +92,19 @@ export default function ChatLayout() {
             (conversation, message) => receiveMessage(conversation, message),
             message => {
                 dispatch(outgoingExpired(Date.now()))
-                if (message) dispatch(outgoingErrorReceived(message))
+                if (message) {
+                    const target = { kind: message.kind, name: message.to }
+                    const pending = store.getState().messages[createConversationKey(target)]?.outgoing
+                    const matchedImage = message.name === currentUser && Boolean(parseImageMessage(message.mes))
+                        && pending?.some(item => matchesOutgoing(item, message))
+                    dispatch(outgoingErrorReceived(message))
+                    if (matchedImage) syncRoomAfterImage(target, sessionGeneration, true)
+                }
                 setSendError('Máy chủ báo lỗi gửi. Chỉ tin có phản hồi khớp mới được đánh dấu thất bại.')
             },
-            conversation => checkOwnMessage(conversation),
+            (conversation, message) => checkOwnMessage(conversation, message),
         )
-    }, [currentUser, canUseSocket, isLoggingOut, dispatch])
+    }, [currentUser, canUseSocket, isLoggingOut, dispatch, sessionGeneration])
 
     function selectConversation(conversation: ConversationRef | null) {
         setSendError('')
@@ -135,7 +160,7 @@ export default function ChatLayout() {
                     sessionGeneration={sessionGeneration}
                     reconnectCount={reconnectCount}
                     conversationSubtitle={selectedConversation?.kind === 'room' && roomPermission?.room.membersKnown && Array.isArray(roomPermission.room.members)
-                        ? `Phòng chat · ${roomPermission.room.members.length} thành viên` : undefined}
+                        ? `Phòng chat · ${roomPermission.room.members.length} thành viên${roomPermission.error || !roomPermission.loadedAt ? ' (dữ liệu có thể cũ)' : ''}` : undefined}
                     emptyActions={<div className="cv39-welcome-actions">
                         <button type="button" onClick={() => sidebarRef.current?.findUser()}>Tìm người dùng</button>
                         <button type="button" disabled={!canUseSocket} onClick={() => sidebarRef.current?.openRoom('create')}>Tạo phòng</button>

@@ -33,7 +33,7 @@ export function canSendImage(conversation: ConversationRef, sessionGeneration: n
         conversation.kind === 'room' ? getLeaveRequest(sessionGeneration, conversation.name) : null).allowed
 }
 
-export function useImageDrafts(sessionGeneration: number) {
+export function useImageDrafts(sessionGeneration: number, onAttemptSettled?: (conversation: ConversationRef, sessionGeneration: number) => void) {
     const entries = useRef<Partial<Record<ConversationKey, ImageDraft>>>({})
     const [drafts, setDrafts] = useState<Partial<Record<ConversationKey, ImageDraft>>>({})
 
@@ -101,6 +101,7 @@ export function useImageDrafts(sessionGeneration: number) {
         const task: ImageDraft = { ...draft, uploadTask, uploading: true, retryConfirmed: false, error: '', notice: '' }
         save(key, task)
         let outgoing: OutgoingMessage | undefined
+        let settled = false
         // Nếu mất quyền giữa upload, dừng tác vụ cũ ngay cả khi JOIN thành công
         // trước khi upload trả về. Người dùng phải chủ động bấm gửi lại.
         function stopIfBlocked() {
@@ -120,6 +121,7 @@ export function useImageDrafts(sessionGeneration: number) {
                 : await uploadTask.start(task.file!, conversation)
             // Bỏ kết quả của ảnh đã bỏ/thay hoặc tài khoản đã đổi; không đổi đích sang chat đang mở.
             if (entries.current[key] !== task || !uploadTask.isCurrent()) return
+            settled = true
             if (!result) {
                 save(key, { ...task, uploading: false, error: 'Upload đã dừng. Ảnh nháp vẫn được giữ.' })
                 return
@@ -148,6 +150,7 @@ export function useImageDrafts(sessionGeneration: number) {
             sendText(conversation, encoded.data)
             remove(conversation)
         } catch {
+            settled = entries.current[key] === task || Boolean(outgoing)
             if (outgoing) store.dispatch(outgoingSendFailed({ conversation, localId: outgoing.localId }))
             if (entries.current[key] === task) save(key, { ...task, uploading: false,
                 retrySource: outgoing ?? task.retrySource,
@@ -156,6 +159,7 @@ export function useImageDrafts(sessionGeneration: number) {
             uploadTask.dispose()
             unsubscribeStore()
             unsubscribeLeave()
+            if (settled && store.getState().auth.sessionGeneration === sessionGeneration) onAttemptSettled?.(conversation, sessionGeneration)
         }
     }
 

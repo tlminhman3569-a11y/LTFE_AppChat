@@ -29,12 +29,16 @@ function client(username, request, SocketRequestError = class extends Error {}) 
     const gen = () => store.getState().auth.sessionGeneration
     const entry = name => store.getState().rooms.byKey[keys.createConversationKey({ kind: 'room', name })]
     const allowed = name => permission.getImagePermission(store.getState(), { kind: 'room', name }, gen(), null).allowed
+    let readId = 0
     const read = async (name, page = 1, refresh = false) => {
         let result
         if (refresh) result = await store.dispatch(rooms.refreshRoomMembers({ name, sessionGeneration: gen() })).unwrap()
         else {
+            const arg = { conversation: { kind: 'room', name }, page, sessionGeneration: gen() }
+            const id = `probe-${++readId}`
+            store.dispatch(history.pending(id, arg))
             result = await api.loadRoom(name, page)
-            if (result.status === 'success') store.dispatch(history.fulfilled({ status: 'success', data: { room: result.data } }, 'probe', { sessionGeneration: gen() }))
+            store.dispatch(history.fulfilled(result.status === 'success' ? { status: 'success', data: { room: result.data } } : result, id, arg))
         }
         return result
     }

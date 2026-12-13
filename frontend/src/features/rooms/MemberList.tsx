@@ -7,6 +7,8 @@ type Props = MemberListProps & {
     onRequestLeave?: (conversation: RoomConversationRef) => void
     leaveRejection?: string
     membershipConflict?: boolean
+    membershipUnconfirmed?: boolean
+    canLoad?: boolean
 }
 
 const buttonStyle: CSSProperties = {
@@ -19,7 +21,7 @@ const buttonStyle: CSSProperties = {
 }
 
 export default function MemberList({
-                                       room, currentUser, loading, error, onRefresh, onClose, loadedAt, onRequestLeave, leaveRejection, membershipConflict,
+                                       room, currentUser, loading, error, onRefresh, onClose, loadedAt, onRequestLeave, leaveRejection, membershipConflict, membershipUnconfirmed, canLoad = true,
                                    }: Props) {
     const conversation: RoomConversationRef = { kind: 'room', name: room.name }
     const members = room.membersKnown && Array.isArray(room.members) ? room.members : null
@@ -61,9 +63,10 @@ export default function MemberList({
             <p className="cv48-member-rights" role="status">Quyền phòng: {leaveRejection
                 ? 'Cần xác minh (OUT_ROOM đã bị từ chối)'
                 : membershipConflict ? 'Chưa xác minh (dữ liệu thành viên không khớp)'
-                    : room.membership === 'member' ? 'Thành viên (theo dữ liệu đã xác nhận trước đó)'
-                        : room.membership === 'owner' ? 'Chủ phòng'
-                            : room.membership === 'left' ? 'Đã rời phòng' : 'Chưa xác định'}</p>
+                    : membershipUnconfirmed ? 'Chưa xác định'
+                        : room.membership === 'member' ? 'Thành viên (theo dữ liệu đã xác nhận trước đó)'
+                            : room.membership === 'owner' ? 'Chủ phòng'
+                                : room.membership === 'left' ? 'Đã rời phòng' : 'Chưa xác định'}</p>
             {membershipConflict && (
                 <p className="cv48-state-error" role="alert" style={{ color: '#b42318' }}>
                     Thông tin thành viên từ máy chủ chưa khớp tài khoản sau khi tham gia phòng.
@@ -82,7 +85,7 @@ export default function MemberList({
                 ? room.members?.includes(currentUser) ? 'còn liệt kê tài khoản này' : 'không liệt kê tài khoản này'
                 : 'chưa có dữ liệu thành viên hợp lệ'}.</p>}
 
-            <button type="button" disabled={loading} onClick={() => onRefresh(conversation)} style={buttonStyle}>
+            <button type="button" disabled={loading || !canLoad} onClick={() => onRefresh(conversation)} style={buttonStyle}>
                 {loading ? 'Đang tải...' : error ? 'Thử lại' : 'Làm mới'}
             </button>
 
@@ -105,7 +108,7 @@ export default function MemberList({
                         const role = owner ? 'Chủ phòng' : 'Thành viên'
                         const displayedRole = me && room.membership === 'left'
                             ? 'Bạn · Đã rời phòng (danh sách có thể cũ)'
-                            : me && (leaveRejection || membershipConflict)
+                            : me && (leaveRejection || membershipConflict || membershipUnconfirmed || room.membership === 'unknown')
                                 ? 'Bạn · Có trong danh sách, quyền chưa xác minh'
                                 : me ? `Bạn · ${role}` : role
 
