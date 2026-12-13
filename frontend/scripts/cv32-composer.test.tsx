@@ -131,4 +131,26 @@ describe('CV32 — bàn phím và khóa gửi tại callback component', () => {
         send()
         expect(onSend).toHaveBeenCalledExactlyOnceWith(conversation, [run])
     })
+
+    it('ảnh cho phép gửi khi không có chữ, nhưng phần chữ vượt giới hạn khóa Gửi', () => {
+        const onSend = vi.fn()
+        const onDraftChange = vi.fn()
+        const emptyTree = Composer({ conversation, draft: [], canSend: true, hasAttachment: true,
+            onSend, onDraftChange })
+        const emptyButton = findElement(emptyTree, node => node.type === 'button' && node.props.type === 'submit')
+        expect(emptyButton.props.disabled).toBe(false)
+        ;(emptyTree.props.onSubmit as (event: FormEvent) => void)({ preventDefault: vi.fn() } as unknown as FormEvent)
+        expect(onSend).toHaveBeenCalledExactlyOnceWith(conversation, [])
+        onSend.mockClear()
+
+        const invalidDraft = [{ ...run, text: '😊'.repeat(200) }]
+        const invalidTree = Composer({ conversation, draft: invalidDraft, canSend: true, hasAttachment: true,
+            onSend, onDraftChange })
+        const rich = findElement(invalidTree, node => node.type === RichTextEditor)
+        const button = findElement(invalidTree, node => node.type === 'button' && node.props.type === 'submit')
+        expect(button.props.disabled).toBe(true)
+        ;(invalidTree.props.onSubmit as (event: FormEvent) => void)({ preventDefault: vi.fn() } as unknown as FormEvent)
+        ;(rich.props.onSend as () => void)()
+        expect(onSend).not.toHaveBeenCalled()
+    })
 })

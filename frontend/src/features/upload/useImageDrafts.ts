@@ -6,10 +6,10 @@ import type { ConversationKey, ConversationRef } from '../../types/api'
 import type { UploadedImage } from '../../types/media'
 import { imageMimeTypes, maxImageBytes } from '../../types/media'
 import { createConversationKey } from '../../utils/conversationKey'
-import { createMessageId } from '../../utils/richMessage'
-import { parseImageMessage, serializeImageMessage } from '../../utils/imageMessage'
+import { createMessageId, previewRichMessage } from '../../utils/richMessage'
+import { parseImageMessage, preflightImageMessage, serializeImageMessage } from '../../utils/imageMessage'
 import { matchesOutgoing } from '../../utils/matchesOutgoing'
-import type { OutgoingMessage } from '../../types/message'
+import type { OutgoingMessage, TextRun } from '../../types/message'
 import { outgoingQueued, outgoingSendFailed } from '../../store/slices/messagesSlice'
 import { getLeaveRequest, subscribeLeaveRequests } from '../rooms/leaveRoomRequestState'
 import { getImageMembershipPermission, getImagePermission } from '../rooms/roomImagePermission'
@@ -79,10 +79,21 @@ export function useImageDrafts(sessionGeneration: number, onAttemptSettled?: (co
         }
     }
 
-    async function send(conversation: ConversationRef) {
+    async function send(conversation: ConversationRef, runs: TextRun[] = [], onSent?: () => void) {
         const key = createConversationKey(conversation)
         const draft = entries.current[key]
         if ((!draft?.file && !draft?.uploaded) || draft.uploading || !canSendImage(conversation, sessionGeneration)) return
+        const hasText = runs.some(run => run.text.trim())
+        const captionRuns = hasText ? runs : []
+        if (hasText && !previewRichMessage(captionRuns).valid) {
+            save(key, { ...draft, error: 'Nội dung vượt giới hạn hoặc không hợp lệ. Hãy rút ngắn phần chữ trước khi gửi ảnh.' })
+            return
+        }
+        const preflight = preflightImageMessage(draft.clientMessageId ?? '', captionRuns)
+        if (preflight.status !== 'success') {
+            save(key, { ...draft, error: preflight.error.message })
+            return
+        }
         const retrySource = draft.retrySource
         if (retrySource) {
             const history = store.getState().messages[key]
@@ -136,7 +147,7 @@ export function useImageDrafts(sessionGeneration: number, onAttemptSettled?: (co
                 return
             }
             const encoded = serializeImageMessage({ version: 1, type: 'image',
-                clientMessageId: task.clientMessageId!, image: result.data })
+                clientMessageId: task.clientMessageId!, image: result.data, runs: captionRuns })
             if (encoded.status !== 'success') {
                 save(key, { ...task, uploading: false, error: encoded.error.message })
                 return
@@ -149,6 +160,7 @@ export function useImageDrafts(sessionGeneration: number, onAttemptSettled?: (co
             store.dispatch(outgoingQueued({ conversation, message: outgoing }))
             sendText(conversation, encoded.data)
             remove(conversation)
+            onSent?.()
         } catch {
             settled = entries.current[key] === task || Boolean(outgoing)
             if (outgoing) store.dispatch(outgoingSendFailed({ conversation, localId: outgoing.localId }))

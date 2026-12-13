@@ -75,7 +75,7 @@ function ChatHistory({ conversation, currentUser, pending, children }: HistoryPr
 
 export default function ChatPage({
                                      conversation, conversationKey, currentUser, connectionStatus, sessionGeneration, onBack, headerActions, conversationSubtitle, emptyActions,
-                                     draft, canSend, onDraftChange, onSend, pending, sendError, checkingHistory, reconcileError, onCheckHistory, onRestorePending, imagePicker,
+                                     draft, canSend, onDraftChange, onSend, pending, sendError, checkingHistory, reconcileError, onCheckHistory, onRestorePending, attachmentPicker, hasAttachment, attachmentUploading,
                                  }: ChatProps) {
     const pageRef = useChatViewport(conversationKey)
     return (
@@ -123,7 +123,9 @@ export default function ChatPage({
                         {sendError && <p role="alert" className="chat-composer-status">{sendError}</p>}
                     </div>
                     <Composer
-                        imagePicker={imagePicker}
+                        attachmentPicker={attachmentPicker}
+                        hasAttachment={hasAttachment}
+                        attachmentUploading={attachmentUploading}
                         key={conversationKey}
                         conversation={conversation}
                         draft={draft}

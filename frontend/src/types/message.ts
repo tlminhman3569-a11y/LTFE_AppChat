@@ -79,7 +79,9 @@ export interface ChatPageProps {
 }
 
 export interface ComposerProps {
-    imagePicker?: ReactNode
+    attachmentPicker?: ReactNode
+    hasAttachment?: boolean
+    attachmentUploading?: boolean
     conversation: ConversationRef
     draft: TextRun[]
     canSend: boolean

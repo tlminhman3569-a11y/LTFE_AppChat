@@ -20,7 +20,12 @@ export default function MessageBubble({ message, currentUser, pending = false, p
     return (
         <li className={isOwnMessage ? 'chat-message chat-message-own' : 'chat-message'}>
             {!pending && <strong>{message.name}</strong>}
-            {imageContent ? <MessageImage key={imageContent.image.url} image={imageContent.image} />
+            {imageContent ? <>
+                <MessageImage key={imageContent.image.url} image={imageContent.image} />
+                {imageContent.runs?.length ? <p>{imageContent.runs.map((run, index) => <span key={index} style={{
+                    fontWeight: run.bold ? 'bold' : 'normal', fontStyle: run.italic ? 'italic' : 'normal', fontSize: run.size,
+                }}>{run.text}</span>)}</p> : null}
+            </>
                 : <p>{message.mes.startsWith(imageMessagePrefix) ? 'Tin ảnh không hợp lệ.' : content ? content.runs.map((run, index) => (
                 <span key={index} style={{
                     fontWeight: run.bold ? 'bold' : 'normal',

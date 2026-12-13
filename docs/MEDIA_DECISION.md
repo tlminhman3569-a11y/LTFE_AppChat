@@ -32,12 +32,16 @@ Nguồn cấu hình: [Upload presets](https://cloudinary.com/documentation/uploa
 
 ## File được chọn
 
-- Mỗi tin một ảnh, chưa có chú thích, nhiều ảnh hoặc video
+- Mỗi tin một ảnh, có thể kèm nội dung chữ; chưa hỗ trợ nhiều ảnh hoặc video
 - JPEG, PNG hoặc WebP, dung lượng lớn hơn 0 và tối đa 5 MiB (5 × 1024 × 1024 byte)
 - Frontend kiểm tra MIME và dung lượng trước upload; Cloudinary kiểm tra định dạng thực tế theo preset, không chỉ dựa vào đuôi tên file
 - Không đổi định dạng hoặc resize trong preset ở giai đoạn này để tránh nhầm metadata ảnh gốc và ảnh lưu
 - Preview dùng object URL cục bộ và phải được thu hồi khi bỏ ảnh/tháo component. Không gửi `blob:`, `data:`, đường dẫn máy hay base64 vào chat
 - Người dùng vẫn phải có phiên hợp lệ, đúng hội thoại và quyền gửi trước upload, kiểm tra lại trước SEND_CHAT
+
+## Giao diện gửi ảnh
+
+Một nút đính kèm trên toolbar mở bộ chọn ảnh; ảnh được chọn hiển thị cùng hàng trong composer. Nút **Gửi** chính gửi ảnh kèm nội dung chữ nếu có. Upload vẫn dùng `image/upload` và event `SEND_CHAT`; khi có chữ, `APPCHAT_IMAGE_V1` thêm mảng `runs` tùy chọn. Tin ảnh cũ không có `runs` vẫn đọc được. Chưa hỗ trợ gửi tệp thường.
 
 ## Hợp đồng upload cho CV56
 
@@ -102,6 +106,7 @@ URL `images.example.com` trong mẫu chỉ để đối chiếu cấu trúc, kh�
 - Chat phòng dùng `type: room` và đúng tên phòng, không lấy tên hội thoại đang mở sau khi upload xong để thay đích đã chụp lúc gửi
 - Tạo clientMessageId một lần cho tác vụ gửi, giữ lại khi đối chiếu hoặc người dùng thử lại cùng tin; giữ nguyên phân biệt người/phòng trong khóa hội thoại
 - 1.900 byte UTF-8 là mức giới hạn frontend chọn cho tin ảnh để thống nhất với tin chữ hiện có, chưa phải giới hạn máy chủ đã xác minh. Tính cả prefix và JSON bằng TextEncoder, báo lỗi nếu vượt, không cắt URL
+- Trước upload, kiểm tra gói tin với biên metadata tối đa: URL 512 byte JSON, publicId 128 byte JSON, bytes 5 MiB và kích thước ảnh ở giá trị số hữu hạn lớn nhất. URL/publicId Cloudinary vượt biên này không được nhận; caption chỉ gồm khoảng trắng được bỏ như không có caption
 - Giữ `APPCHAT_RICH_V1` cho tin chữ, không đổi RichMessageContent hoặc gửi ảnh vào trường runs
 - Parser ảnh kiểm tra version, type, id và metadata như hợp đồng upload; đọc dữ liệu lịch sử cũng dùng cùng parser. Kiểm tra URL bằng isCloudinaryImageUrl trong utils/imageUrl.ts, không dùng startsWith trên chuỗi thô
 - Chuỗi có prefix ảnh nhưng sai dữ liệu thì báo tin ảnh không hợp lệ, không render HTML hoặc tự tải URL chưa được kiểm tra
