@@ -88,6 +88,17 @@ it('upload lỗi giữ ảnh nháp; nối lại không tự upload hoặc tạo 
     expect(socketClient.send).not.toHaveBeenCalled()
 })
 
+it('chữ vượt giới hạn thì không bắt đầu upload ảnh', async () => {
+    await select()
+    const caption = [{ text: '😊'.repeat(200), bold: false, italic: false, size: 16 as const }]
+
+    await act(async () => { await api.send(conversation, caption) })
+
+    expect(upload).not.toHaveBeenCalled()
+    expect(api.get(conversation)?.file).toBe(file)
+    expect(api.get(conversation)?.error).toContain('Hãy rút ngắn')
+})
+
 it('lỗi socket giữ ảnh đã upload; hủy cảnh báo không gửi, đồng ý giữ mã và không upload lại', async () => {
     vi.mocked(socketClient.send).mockImplementationOnce(() => { throw new Error('closed') })
     await select(); await send()

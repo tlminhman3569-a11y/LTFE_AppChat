@@ -11,7 +11,8 @@ export default function Composer({
     const composing = useRef(false)
     const text = draft.map(run => run.text).join('')
     const preview = previewRichMessage(draft)
-    const sendDisabled = !canSend || attachmentUploading || (!preview.valid && !hasAttachment)
+    const hasText = Boolean(text.trim())
+    const sendDisabled = !canSend || attachmentUploading || (hasText ? !preview.valid : !hasAttachment)
 
     function handleSubmit(event: FormEvent<HTMLFormElement>) {
         event.preventDefault()

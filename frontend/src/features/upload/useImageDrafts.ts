@@ -6,7 +6,7 @@ import type { ConversationKey, ConversationRef } from '../../types/api'
 import type { UploadedImage } from '../../types/media'
 import { imageMimeTypes, maxImageBytes } from '../../types/media'
 import { createConversationKey } from '../../utils/conversationKey'
-import { createMessageId } from '../../utils/richMessage'
+import { createMessageId, previewRichMessage } from '../../utils/richMessage'
 import { parseImageMessage, serializeImageMessage } from '../../utils/imageMessage'
 import { matchesOutgoing } from '../../utils/matchesOutgoing'
 import type { OutgoingMessage, TextRun } from '../../types/message'
@@ -83,6 +83,11 @@ export function useImageDrafts(sessionGeneration: number) {
         const key = createConversationKey(conversation)
         const draft = entries.current[key]
         if ((!draft?.file && !draft?.uploaded) || draft.uploading || !canSendImage(conversation, sessionGeneration)) return
+        const hasText = runs.some(run => run.text.trim())
+        if (hasText && !previewRichMessage(runs).valid) {
+            save(key, { ...draft, error: 'Nội dung vượt giới hạn hoặc không hợp lệ. Hãy rút ngắn phần chữ trước khi gửi ảnh.' })
+            return
+        }
         const retrySource = draft.retrySource
         if (retrySource) {
             const history = store.getState().messages[key]
