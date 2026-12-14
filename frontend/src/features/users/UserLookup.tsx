@@ -79,29 +79,30 @@ export default function UserLookup({ currentUser, authStatus, connectionStatus, 
             {!onNameChange && <h3>Tra cứu người dùng</h3>}
             <form onSubmit={handleCheck}>
                 <label htmlFor="cv43-username">{onNameChange ? 'Tìm theo tên' : 'Tên đăng nhập chính xác'}</label>
-                <input
-                    id="cv43-username"
-                    className="cv39-search"
-                    value={username}
-                    onChange={event => {
-                        requestId.current += 1
-                        setUsername(event.target.value)
-                        onNameChange?.(event.target.value)
-                        setChecking(false)
-                        setNotice(null)
-                    }}
-                    autoComplete="off"
-                    placeholder="Chưa nhập"
-                    aria-invalid={notice?.kind === 'error' || undefined}
-                />
+                <div className="cv43-lookup-row">
+                    <input
+                        id="cv43-username"
+                        className="cv39-search"
+                        value={username}
+                        onChange={event => {
+                            requestId.current += 1
+                            setUsername(event.target.value)
+                            onNameChange?.(event.target.value)
+                            setChecking(false)
+                            setNotice(null)
+                        }}
+                        autoComplete="off"
+                        placeholder="Nhập username..."
+                        aria-invalid={notice?.kind === 'error' || undefined}
+                    />
+                    <button type="submit" title="Chỉ kiểm tra khi bấm nút, không dò tài khoản theo từng ký tự." disabled={checking || !currentUser || authStatus !== 'authenticated' || connectionStatus !== 'connected'}>
+                        {checking ? 'Đang tìm...' : 'Kiểm tra'}
+                    </button>
+                </div>
                 {suggestions}
                 {checking && <p className="cv43-feedback" role="status">Đang kiểm tra người dùng {username.trim()}...</p>}
                 {notice && <p className={`cv43-feedback cv43-${notice.kind}`} role={notice.kind === 'success' ? 'status' : 'alert'}>{notice.message}</p>}
-                <button type="submit" disabled={checking || !currentUser || authStatus !== 'authenticated' || connectionStatus !== 'connected'}>
-                    {checking ? 'Đang kiểm tra...' : 'Kiểm tra người dùng'}
-                </button>
             </form>
-            <p className="cv39-hint">Chỉ kiểm tra khi bấm nút, không dò tài khoản theo từng ký tự.</p>
         </section>
     )
 }

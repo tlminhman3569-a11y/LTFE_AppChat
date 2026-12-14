@@ -256,23 +256,6 @@ export default function ConversationSidebar({ selectedConversation, onSelectConv
                 )}
             </div>
 
-            {leftRooms.length > 0 && (
-                <section className="cv39-section" aria-label="Phòng đã rời">
-                    <h3>Phòng đã rời</h3>
-                    <p className="cv39-hint">Chỉ bấm Tham gia lại mới gửi JOIN_ROOM. Danh sách này chỉ ghi nhận các phòng đã rời trong phiên hiện tại.</p>
-                    <ul className="cv39-list">
-                        {leftRooms.map(name => (
-                            <li key={createConversationKey({ kind: 'room', name })}>
-                                <button type="button" className="cv39-item" disabled={connectionStatus !== 'connected'}
-                                        onClick={() => setRoomDialog({ action: 'join', sessionGeneration, initialName: name })}>
-                                    <span className="cv39-avatar" aria-hidden="true">#</span>
-                                    <span className="cv39-item-info"><strong>{name}</strong><span>Đã rời · Tham gia lại</span></span>
-                                </button>
-                            </li>
-                        ))}
-                    </ul>
-                </section>
-            )}
             <div className="cv39-results" aria-busy={loading}>
                 {loading && (
                     <p role="status" className="cv39-notice">
@@ -314,6 +297,23 @@ export default function ConversationSidebar({ selectedConversation, onSelectConv
                     </>
                 )}
             </div>
+            {leftRooms.length > 0 && (
+                <details className="cv39-section cv39-left-rooms" aria-label="Phòng đã rời">
+                    <summary>Phòng đã rời ({leftRooms.length})</summary>
+                    <p className="cv39-hint">Chỉ bấm Tham gia lại mới gửi JOIN_ROOM trong phiên hiện tại.</p>
+                    <ul className="cv39-list">
+                        {leftRooms.map(name => (
+                            <li key={createConversationKey({ kind: 'room', name })}>
+                                <button type="button" className="cv39-item" disabled={connectionStatus !== 'connected'}
+                                        onClick={() => setRoomDialog({ action: 'join', sessionGeneration, initialName: name })}>
+                                    <span className="cv39-avatar" aria-hidden="true">#</span>
+                                    <span className="cv39-item-info"><strong>{name}</strong><span>Đã rời · Tham gia lại</span></span>
+                                </button>
+                            </li>
+                        ))}
+                    </ul>
+                </details>
+            )}
             {activeRoomDialog?.action === 'create' && (
                 <CreateRoom
                     createRoom={createRoomApi}
