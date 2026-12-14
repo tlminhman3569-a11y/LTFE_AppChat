@@ -38,24 +38,33 @@ export default function UserPresence({ username, authStatus, connectionStatus, s
         return () => { current = false }
     }, [username, sessionGeneration, ready, retry])
 
-    const text = !ready ? 'Không xác định (chưa kết nối)' : loading ? 'Đang kiểm tra...' :
-        presence.status === 'online' ? 'Đang trực tuyến tại thời điểm kiểm tra' :
-            presence.status === 'offline' ? 'Ngoại tuyến tại thời điểm kiểm tra' : 'Không xác định'
+    const dotClass = !ready || loading || presence.status === 'unknown'
+        ? 'cv43-status-dot--unknown'
+        : presence.status === 'online'
+            ? 'cv43-status-dot--online'
+            : 'cv43-status-dot--offline'
+
+    const text = !ready ? 'Chưa kết nối' : loading ? 'Đang kiểm tra...' :
+        presence.status === 'online' ? 'Đang trực tuyến' :
+            presence.status === 'offline' ? 'Ngoại tuyến' : 'Không xác định'
+
+    const checkedTime = ready && presence.checkedAt
+        ? `Kiểm tra lúc ${new Date(presence.checkedAt).toLocaleString('vi-VN')} (không phải thời gian thực)`
+        : 'Trạng thái tại thời điểm kiểm tra, không phải theo thời gian thực.'
 
     return (
-        <section className="cv43-presence" aria-label="Trạng thái người đang trò chuyện">
-            <div className="cv43-presence-heading">
-                <h3 className="cv43-presence-title">Trạng thái: {username}</h3>
-                <button type="button" disabled={!ready || loading} onClick={() => {
+        <section className="cv43-presence" aria-label="Trạng thái người đang trò chuyện" title={checkedTime}>
+            <h3 className="cv43-presence-title">Trạng thái: {username}</h3>
+            <div className="cv43-presence-heading cv43-presence-bar">
+                <span className={`cv43-status-dot ${dotClass}`} aria-hidden="true" />
+                <p role="status">{text}</p>
+                <button type="button" title={checkedTime} disabled={!ready || loading} onClick={() => {
                     setResult({ username, sessionGeneration, presence: { status: 'unknown' }, loading: true })
                     setRetry(value => value + 1)
                 }}>
-                    Kiểm tra trạng thái
+                    Làm mới
                 </button>
             </div>
-            <p role="status">{text}</p>
-            {ready && presence.checkedAt && <p className="cv39-hint">Kiểm tra lúc {new Date(presence.checkedAt).toLocaleString('vi-VN')}</p>}
-            <p className="cv39-hint">Trạng thái tại thời điểm kiểm tra, không phải theo thời gian thực.</p>
         </section>
     )
 }

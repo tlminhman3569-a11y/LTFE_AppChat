@@ -106,3 +106,52 @@
     .chat-layout .chat-columns { grid-template-columns: minmax(0,1fr); }
     .chat-layout .chat-columns.has-conversation > .chat-content.chat-page { height: min(100%, var(--chat-height, 100%)); }
 }
+
+.cv43-lookup-row { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
+.cv43-lookup-row input { flex: 1; min-width: 0; width: auto; }
+.cv43-lookup-row button[type="submit"],
+.cv44-actions button:first-child {
+    color: #fff;
+    background: #2563eb;
+    border-color: #2563eb;
+    white-space: nowrap;
+}
+.cv43-lookup-row button[type="submit"] { flex-shrink: 0; font-size: 13px; }
+.cv43-lookup-row button[type="submit"]:hover:not(:disabled),
+.cv44-actions button:first-child:hover:not(:disabled) {
+    background: #1d4ed8;
+    border-color: #1d4ed8;
+}
+
+.cv43-presence { max-width: none; text-align: left; }
+.cv43-presence-bar {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 8px;
+    padding: 4px 8px;
+    max-width: 100%;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 999px;
+}
+.cv43-presence-bar p { margin: 0; font-size: 12px; color: #334155; font-weight: 500; overflow-wrap: anywhere; }
+.cv43-presence-bar button { padding: 4px 10px; font-size: 12px; border-radius: 999px; flex-shrink: 0; white-space: nowrap; }
+.cv43-status-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.cv43-status-dot--online { background: #22c55e; }
+.cv43-status-dot--offline { background: #94a3b8; }
+.cv43-status-dot--unknown { background: #cbd5e1; }
+
+.cv39-left-rooms { margin-top: 14px; border-top: 1px solid #e2e8f0; padding-top: 10px; }
+.cv39-left-rooms summary {
+    padding: 4px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #475569;
+    cursor: pointer;
+}
+.cv39-left-rooms summary:focus-visible { outline: 2px solid #2563eb; outline-offset: -2px; }
+@media (max-width: 640px) {
+    .cv43-presence { max-width: 100%; }
+    .cv39-left-rooms summary { min-height: 44px; padding-block: 12px; }
+}
