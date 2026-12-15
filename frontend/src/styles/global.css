@@ -1,0 +1,67 @@
+:root {
+    --app-text: #222;
+    --app-line: #ddd;
+    --app-blue: #24578a;
+    --app-blue-light: #edf3f8;
+}
+
+* { box-sizing: border-box; }
+body {
+    margin: 0;
+    font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    background: #fff;
+    color: var(--app-text);
+    -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; }
+button {
+    padding: 8px 12px;
+    background: #fff;
+    border: 1px solid var(--app-line);
+    border-radius: 6px;
+    color: var(--app-blue);
+    cursor: pointer;
+    transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+button:hover { background: var(--app-blue-light); }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--app-blue); outline-offset: 3px; }
+h1 { font-size: 24px; }
+h2 { font-size: 20px; }
+p { line-height: 1.6; }
+.session-preview { padding: 16px; display: grid; gap: 12px; background: var(--app-blue-light); border-bottom: 1px solid var(--app-line); }
+.preview-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.login-placeholder { max-width: 440px; margin: 64px auto; padding: 24px; border: 1px solid var(--app-line); border-radius: 8px; }
+.page-message { padding: 32px; }
+.session-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 24px; padding: 12px 24px; border-bottom: 1px solid var(--app-line); }
+.session-bar h1 { margin: 0; margin-right: auto; }
+.chat-columns { display: grid; grid-template-columns: 280px minmax(0, 1fr); min-height: 65vh; }
+.chat-sidebar { padding: 24px; border-right: 1px solid var(--app-line); }
+.chat-content { min-width: 0; overflow-wrap: anywhere; padding: 24px; }
+.mobile-back { display: none; }
+@media (max-width: 640px) {
+    .login-placeholder { margin: 24px 16px; }
+    .session-bar { padding: 16px; gap: 12px; }
+
+    .chat-layout {
+        display: grid;
+        grid-template-rows: auto minmax(0, 1fr);
+        height: 100dvh;
+    }
+
+    .chat-layout .chat-columns {
+        grid-template-columns: minmax(0, 1fr);
+        min-height: 0;
+    }
+
+    .chat-layout .chat-columns > .chat-sidebar,
+    .chat-layout .chat-columns.has-conversation > .chat-content {
+        height: auto;
+        min-height: 0;
+        overflow-y: auto;
+    }
+    .chat-sidebar { border-right: 0; }
+    .chat-content { display: none; }
+    .has-conversation .chat-sidebar { display: none; }
+    .has-conversation .chat-content { display: block; }
+    .mobile-back { display: inline-block; }
+}

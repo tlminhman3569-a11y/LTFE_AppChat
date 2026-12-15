@@ -1,0 +1,145 @@
+.chat-composer {
+    display: grid;
+    gap: 8px;
+    padding: 12px 24px;
+    border-top: 1px solid #e2e8f0;
+    flex-shrink: 0;
+    min-width: 0;
+    max-height: 55%;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+}
+
+.chat-composer-toolbar,
+.chat-composer-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+}
+
+.chat-composer-actions {
+    justify-content: space-between;
+}
+
+.attachment-picker-wrap {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+}
+
+.attachment-picker {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.attachment-picker-trigger {
+    width: 44px;
+    flex: 0 0 44px;
+    padding: 0;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    color: #1d4ed8;
+    font-size: 1.35rem;
+}
+
+.attachment-picker-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+}
+
+.attachment-picker-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    max-width: min(100%, 32rem);
+    min-width: 0;
+    padding: 5px 8px;
+    border: 1px solid #bfdbfe;
+    border-radius: 10px;
+    background: #eff6ff;
+}
+
+.attachment-picker-chip > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.attachment-picker-wrap > small {
+    color: #475569;
+}
+
+.image-preview {
+    display: block;
+    width: 56px;
+    height: 44px;
+    flex-shrink: 0;
+    object-fit: contain;
+}
+
+.chat-composer button,
+.chat-composer select {
+    min-height: 44px;
+}
+
+.chat-composer-actions button[type='submit'] {
+    margin-left: auto;
+}
+
+@media (max-width: 640px) {
+    .chat-composer {
+        padding: 10px 16px;
+    }
+}
+
+/* Mobile: nút chạm đủ lớn, toolbar xuống dòng và ảnh nháp không tràn. */
+@media (max-width: 640px) {
+    .chat-composer {
+        gap: 5px;
+        padding: 8px 12px max(8px, env(safe-area-inset-bottom, 0px));
+    }
+    .chat-composer .rich-text-editor { gap: 4px; }
+    .chat-composer-toolbar { gap: 4px; min-width: 0; }
+    .chat-composer-toolbar button { min-width: 44px; padding: 6px 8px; touch-action: manipulation; }
+    .chat-composer-toolbar label { display: flex; align-items: center; gap: 4px; font-size: 12px; max-width: 100%; }
+    .chat-composer-toolbar label select { margin: 0; max-width: 100%; min-width: 0; font-size: 16px; }
+    .chat-composer #chat-draft-label { font-size: 12px; font-weight: 600; }
+    .chat-composer .rich-text-input { min-height: 48px; max-height: 96px; padding: 8px 10px; }
+    .chat-composer > small, .chat-composer-actions small { font-size: 11px; line-height: 1.35; color: #475569; overflow-wrap: anywhere; }
+    .chat-composer-actions { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; align-items: center; }
+    .chat-composer-actions small { grid-column: 1; min-width: 0; }
+    .chat-composer-actions button[type='submit'] {
+        grid-column: 2;
+        grid-row: 1 / span 2;
+        min-width: 72px;
+        max-width: 100%;
+        margin-left: 0;
+        color: #fff;
+        background: #2563eb;
+        border-color: #2563eb;
+        font-weight: 600;
+        touch-action: manipulation;
+    }
+    .chat-composer-actions button[type='submit']:hover:not(:disabled) { background: #1d4ed8; }
+    .chat-composer-actions button[type='submit']:disabled { color: #475569; background: #f1f5f9; border-color: #cbd5e1; }
+    .attachment-picker-wrap { max-width: 100%; }
+    .attachment-picker-wrap:has(.attachment-picker-chip),
+    .attachment-picker-wrap:has(> small) { flex: 1 1 100%; }
+    .attachment-picker { max-width: 100%; }
+    .attachment-picker-chip { flex: 1 1 auto; min-width: 0; }
+    .attachment-picker-chip > span { flex: 1 1 auto; min-width: 0; }
+    .attachment-picker-chip > button { flex: 0 0 auto; }
+    .attachment-picker-wrap > small { overflow-wrap: anywhere; }
+}
+
+@media (max-width: 640px) and (max-height: 600px) {
+    .chat-composer { max-height: 48%; }
+}

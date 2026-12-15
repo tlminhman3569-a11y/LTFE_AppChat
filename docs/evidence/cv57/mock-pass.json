@@ -1,0 +1,158 @@
+{
+  "schemaVersion": 1,
+  "mode": "MOCK_API_ONLY",
+  "createdAt": "2026-12-07T13:30:40.924Z",
+  "ui": "NOT_RUN",
+  "result": "MOCK_PASS",
+  "steps": [
+    {
+      "id": "CV57-01-login",
+      "status": "PASS"
+    },
+    {
+      "id": "CV57-02-invalid-file",
+      "status": "PASS"
+    },
+    {
+      "id": "CV57-03-private-A-B-write-attempt",
+      "status": "ATTEMPTED",
+      "count": 1,
+      "destinationKind": "people"
+    },
+    {
+      "id": "CV57-03-private-A-B",
+      "status": "PASS",
+      "upload": true,
+      "publicUrlRead": "NOT_RUN",
+      "mime": "image/png",
+      "payloadBytes": 249,
+      "realtime": true,
+      "senderHistory": true,
+      "receiverHistory": true
+    },
+    {
+      "id": "CV57-04-private-B-A-write-attempt",
+      "status": "ATTEMPTED",
+      "count": 1,
+      "destinationKind": "people"
+    },
+    {
+      "id": "CV57-04-private-B-A",
+      "status": "PASS",
+      "upload": true,
+      "publicUrlRead": "NOT_RUN",
+      "mime": "image/jpeg",
+      "payloadBytes": 250,
+      "realtime": true,
+      "senderHistory": true,
+      "receiverHistory": true
+    },
+    {
+      "id": "CV57-05-create-join",
+      "status": "PASS"
+    },
+    {
+      "id": "CV57-06-membership-A",
+      "status": "PASS",
+      "readStatus": "success",
+      "ownerIsA": true,
+      "membersKnown": true,
+      "hasB": true,
+      "permission": true
+    },
+    {
+      "id": "CV57-06-membership-B",
+      "status": "PASS",
+      "readStatus": "success",
+      "ownerIsA": true,
+      "membersKnown": true,
+      "hasB": true,
+      "permission": true
+    },
+    {
+      "id": "CV57-07-room-B-A-pre-send-rights",
+      "status": "PASS",
+      "readStatus": "success",
+      "ownerIsA": true,
+      "membersKnown": true,
+      "hasB": true,
+      "permission": true
+    },
+    {
+      "id": "CV57-07-room-B-A-write-attempt",
+      "status": "ATTEMPTED",
+      "count": 1,
+      "destinationKind": "room"
+    },
+    {
+      "id": "CV57-07-room-B-A",
+      "status": "PASS",
+      "upload": true,
+      "publicUrlRead": "NOT_RUN",
+      "mime": "image/webp",
+      "payloadBytes": 250,
+      "realtime": true,
+      "senderHistory": true,
+      "receiverHistory": true
+    },
+    {
+      "id": "CV57-07b-room-A-B-pre-send-rights",
+      "status": "PASS",
+      "readStatus": "success",
+      "ownerIsA": true,
+      "membersKnown": true,
+      "hasB": true,
+      "permission": true
+    },
+    {
+      "id": "CV57-07b-room-A-B-write-attempt",
+      "status": "ATTEMPTED",
+      "count": 1,
+      "destinationKind": "room"
+    },
+    {
+      "id": "CV57-07b-room-A-B",
+      "status": "PASS",
+      "upload": true,
+      "publicUrlRead": "NOT_RUN",
+      "mime": "image/png",
+      "payloadBytes": 249,
+      "realtime": true,
+      "senderHistory": true,
+      "receiverHistory": true
+    },
+    {
+      "id": "CV57-08-relogin-B",
+      "status": "PASS",
+      "privateSaved": true,
+      "roomSaved": true
+    },
+    {
+      "id": "CV57-09-out-before",
+      "status": "PASS",
+      "readStatus": "success",
+      "ownerIsA": true,
+      "membersKnown": true,
+      "hasB": true,
+      "permission": true
+    },
+    {
+      "id": "CV57-09-out",
+      "status": "PASS",
+      "roomImageAllowed": false,
+      "privateAllowed": true,
+      "attemptedUnauthorizedSend": false
+    },
+    {
+      "id": "CV57-10-rejoin",
+      "status": "PASS",
+      "readStatus": "success",
+      "ownerIsA": true,
+      "membersKnown": true,
+      "hasB": true,
+      "permission": true
+    }
+  ],
+  "finishedAt": "2026-12-07T13:30:41.550Z",
+  "mockHttpCalls": 4
+}
